@@ -1,0 +1,32 @@
+{
+  "name": "et28-notebook-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.6.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/test/auth.test.js dist/test/bootstrapAdmin.test.js dist/test/resources.test.js",
+    "test:integration": "npm run build && node --env-file=.env --test dist/test/resources.integration.test.js",
+    "start": "node --env-file=.env dist/src/server.js",
+    "migrate:up": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up -m src/persistence/migrations",
+    "migrate:down": "node --env-file=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js down -m src/persistence/migrations",
+    "bootstrap:admin": "npm run build && node --env-file=.env dist/src/cli/bootstrapAdmin.js"
+  },
+  "dependencies": {
+    "argon2": "^0.41.1",
+    "express": "^5.1.0",
+    "jose": "^6.1.0",
+    "node-pg-migrate": "7.6.1",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.15.30",
+    "@types/pg": "^8.15.4",
+    "typescript": "^5.8.3"
+  }
+}

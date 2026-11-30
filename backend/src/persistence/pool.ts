@@ -1,0 +1,8 @@
+import pg from "pg";
+
+export function createPool(connectionString: string): pg.Pool {
+  return new pg.Pool({
+    connectionString,
+    options: "-c timezone=UTC"
+  });
+}

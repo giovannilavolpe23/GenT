@@ -1,0 +1,206 @@
+:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172033;
+  background: #f5f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid #174ea6;
+  border-radius: 0.4rem;
+  color: #fff;
+  background: #174ea6;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #123d83;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #f0a500;
+  outline-offset: 2px;
+}
+
+.page-shell {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 1.25rem;
+}
+
+.auth-card {
+  width: min(100%, 28rem);
+  padding: 1.5rem;
+  border: 1px solid #d5dbe6;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0.5rem 1.75rem rgb(24 39 75 / 8%);
+}
+
+.site-header {
+  margin-bottom: 1.25rem;
+}
+
+.eyebrow {
+  margin: 0;
+  color: #42526b;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+
+section > p {
+  color: #42526b;
+}
+
+form {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.25rem;
+}
+
+label {
+  margin-top: 0.5rem;
+  font-weight: 650;
+}
+
+input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #7d899b;
+  border-radius: 0.35rem;
+  color: inherit;
+  background: #fff;
+}
+
+.field-help {
+  margin-top: -0.2rem;
+  color: #56647a;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.message {
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.35rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.message-error {
+  color: #8d1c1c;
+  background: #fff0f0;
+}
+
+.message-info {
+  color: #173d70;
+  background: #edf5ff;
+}
+
+.message-success {
+  color: #155b32;
+  background: #edf9f0;
+}
+
+.form-switch {
+  margin: 1.25rem 0 0;
+  color: #42526b;
+}
+
+.link-button {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  color: #174ea6;
+  background: transparent;
+  text-decoration: underline;
+}
+
+.link-button:hover:not(:disabled) {
+  color: #123d83;
+  background: transparent;
+}
+
+.user-details {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1.25rem 0;
+}
+
+.user-details div {
+  min-width: 0;
+}
+
+.user-details dt {
+  color: #56647a;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.user-details dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.button-secondary {
+  border-color: #68758a;
+  color: #172033;
+  background: #fff;
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: #eef1f6;
+}
+
+.site-footer {
+  margin-top: 1.5rem;
+  border-top: 1px solid #e1e5ec;
+  color: #56647a;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 480px) {
+  .page-shell {
+    padding: 0.75rem;
+  }
+
+  .auth-card {
+    padding: 1.15rem;
+  }
+}
