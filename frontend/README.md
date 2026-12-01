@@ -1,11 +1,9 @@
-# Frontend de autenticación
+# Frontend de gestión de notebooks
 
-## Requisitos
+## Requisitos y ejecución local
 
 - Node.js 20.6 o posterior.
-- Backend iniciado en `http://localhost:3000`.
-
-## Ejecución local
+- Backend iniciado en `http://localhost:3000` y PostgreSQL configurado.
 
 Desde este directorio:
 
@@ -14,13 +12,19 @@ npm install
 npm run dev
 ```
 
-Abrí `http://localhost:5173`. Vite está fijado a `localhost:5173` y no cambia de puerto si ya está ocupado; el origen coincide con el CORS previsto por el backend.
-
-Para verificar la compilación y los tipos:
+Abrí `http://localhost:5173`. Vite usa ese origen fijo, permitido por el CORS local del backend. Para verificar tipos y compilación:
 
 ```sh
 npm run typecheck
 npm run build
 ```
 
-El frontend consume el backend directamente en `http://localhost:3000`. No requiere archivo `.env` ni contiene credenciales o secretos.
+El frontend consume directamente la API en `http://localhost:3000`; no requiere archivo `.env` ni contiene credenciales o secretos. La sesión usa JWT en `sessionStorage` y se limpia al cerrar sesión o al recibir una respuesta 401.
+
+## Flujos disponibles
+
+- **Autenticación:** registro público de estudiantes e inicio/cierre de sesión.
+- **Estudiante:** consulta y actualización del perfil con el catálogo de cursos; creación, consulta y cancelación de reservas; consulta de faltas, suspensión y plus pendiente.
+- **Administrador:** consulta de reservas y equipos; búsqueda de estudiantes por apellido o curso; consulta y corrección de faltas, ajuste de suspensión y lectura de auditoría; registro de entrega y devolución; activación opcional del plus durante la entrega; marca de notebook fuera de servicio al devolverla y rehabilitación posterior.
+
+Se consumen los contratos REST documentados en `backend/README.md`. Los horarios se muestran e ingresan en `America/Argentina/Buenos_Aires`; las fechas se envían como ISO 8601 con zona horaria. La disponibilidad, la validez de reservas, las sanciones y las transiciones las decide el backend; la interfaz muestra los errores que devuelve.

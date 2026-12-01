@@ -8,6 +8,8 @@ import {
   type AuthenticatedUser,
   type SessionUser
 } from "../services/authApi";
+import AdminDashboard from "../features/admin/AdminDashboard";
+import StudentDashboard from "../features/student/StudentDashboard";
 
 const TOKEN_KEY = "et28.accessToken";
 
@@ -15,7 +17,7 @@ type AuthMode = "login" | "register";
 type AuthState =
   | { status: "checking" }
   | { status: "anonymous"; notice?: string }
-  | { status: "authenticated"; user: SessionUser; email: string | null }
+  | { status: "authenticated"; user: SessionUser; email: string | null; token: string }
   | { status: "unavailable"; message: string };
 
 function roleLabel(role: SessionUser["role"]): string {
@@ -58,7 +60,7 @@ export default function App() {
     setAuthState({ status: "checking" });
     try {
       const user = await getCurrentUser(token);
-      setAuthState({ status: "authenticated", user, email: null });
+      setAuthState({ status: "authenticated", user, email: null, token });
     } catch (error) {
       if (isUnauthorized(error)) {
         window.sessionStorage.removeItem(TOKEN_KEY);
@@ -86,7 +88,8 @@ export default function App() {
       setAuthState({
         status: "authenticated",
         user: { id: result.user.id, role: result.user.role },
-        email: result.user.email
+        email: result.user.email,
+        token: result.accessToken
       });
     } catch (error) {
       setRequestError(errorMessage(error));
@@ -125,9 +128,27 @@ export default function App() {
     }
   }
 
+  function handleUnauthorized() {
+    try {
+      window.sessionStorage.removeItem(TOKEN_KEY);
+      setAuthState({
+        status: "anonymous",
+        notice: "Tu sesión venció o ya no es válida. Iniciá sesión nuevamente."
+      });
+      setMode("login");
+      setFeedback("");
+      setRequestError("");
+    } catch {
+      setAuthState({
+        status: "unavailable",
+        message: "La sesión venció, pero no se pudo limpiar el almacenamiento del navegador."
+      });
+    }
+  }
+
   return (
     <main className="page-shell">
-      <div className="auth-card">
+      <div className={authState.status === "authenticated" ? "workspace-card" : "auth-card"}>
         <header className="site-header">
           <p className="eyebrow">ET28 · Gestión de notebooks</p>
         </header>
@@ -198,25 +219,25 @@ export default function App() {
         )}
 
         {authState.status === "authenticated" && (
-          <section aria-labelledby="session-title">
-            <h1 id="session-title">Sesión iniciada</h1>
-            <dl className="user-details">
+          <>
+            <div className="session-bar">
               <div>
-                <dt>Email</dt>
-                <dd>
-                  {authState.email ??
-                    "No disponible: GET /api/auth/me no incluye el email."}
-                </dd>
+                <h1>{authState.user.role === "ADMIN" ? "Administración" : "Mi espacio"}</h1>
+                <p>
+                  {authState.email ? `${authState.email} · ` : ""}
+                  {roleLabel(authState.user.role)}
+                </p>
               </div>
-              <div>
-                <dt>Rol</dt>
-                <dd>{roleLabel(authState.user.role)}</dd>
-              </div>
-            </dl>
-            <button type="button" onClick={handleLogout}>
-              Cerrar sesión
-            </button>
-          </section>
+              <button type="button" className="button-secondary" onClick={handleLogout}>
+                Cerrar sesión
+              </button>
+            </div>
+            {authState.user.role === "ADMIN" ? (
+              <AdminDashboard token={authState.token} onUnauthorized={handleUnauthorized} />
+            ) : (
+              <StudentDashboard token={authState.token} onUnauthorized={handleUnauthorized} />
+            )}
+          </>
         )}
 
         <footer className="site-footer">

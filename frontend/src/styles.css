@@ -17,7 +17,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -41,7 +42,8 @@ button:disabled {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid #f0a500;
   outline-offset: 2px;
 }
@@ -60,6 +62,238 @@ input:focus-visible {
   border-radius: 0.75rem;
   background: #fff;
   box-shadow: 0 0.5rem 1.75rem rgb(24 39 75 / 8%);
+}
+
+.workspace-card {
+  width: min(100%, 76rem);
+  padding: 1.5rem;
+  border: 1px solid #d5dbe6;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0.5rem 1.75rem rgb(24 39 75 / 8%);
+}
+
+.session-bar,
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.session-bar {
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e1e5ec;
+}
+
+.session-bar h1,
+.section-heading h2 {
+  margin-bottom: 0.25rem;
+}
+
+.session-bar p {
+  margin: 0;
+  color: #56647a;
+}
+
+.dashboard {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel,
+.nested-panel {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #d5dbe6;
+  border-radius: 0.55rem;
+  background: #fff;
+}
+
+.nested-panel {
+  margin-top: 1.25rem;
+  background: #f9fafc;
+}
+
+.panel h2,
+.nested-panel h3 {
+  margin: 0 0 0.75rem;
+}
+
+.nested-panel h4 {
+  margin: 1.25rem 0 0.6rem;
+}
+
+.panel > p,
+.nested-panel > p {
+  color: #42526b;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.form-grid label,
+.fault-editor label {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.form-grid input,
+.form-grid select,
+.fault-editor input,
+.fault-editor select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #7d899b;
+  border-radius: 0.35rem;
+  color: inherit;
+  background: #fff;
+}
+
+.form-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.search-grid {
+  max-width: 56rem;
+}
+
+.tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tab-active {
+  background: #123d83;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 0.75rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th,
+td {
+  padding: 0.65rem;
+  border-bottom: 1px solid #e1e5ec;
+  vertical-align: top;
+}
+
+th {
+  color: #42526b;
+  font-size: 0.9rem;
+}
+
+td {
+  min-width: 6rem;
+}
+
+.table-note {
+  display: block;
+  margin-top: 0.2rem;
+  color: #56647a;
+}
+
+.actions-cell {
+  min-width: 12rem;
+}
+
+.actions-cell > button {
+  margin-top: 0.35rem;
+}
+
+.inline-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+  font-weight: 500;
+}
+
+.inline-check input {
+  width: 1rem;
+  min-height: 1rem;
+  margin: 0;
+}
+
+.notebook-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.notebook-card {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.7rem;
+  border: 1px solid #cbd6e5;
+  border-radius: 0.4rem;
+  background: #f3f8ff;
+}
+
+.notebook-out {
+  border-color: #b7bdc8;
+  color: #5c6470;
+  background: #e6e8ec;
+}
+
+.notebook-card button {
+  min-height: 2.2rem;
+  padding: 0.4rem 0.55rem;
+}
+
+.fault-list {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.2rem;
+}
+
+.fault-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  justify-content: space-between;
+}
+
+.fault-edit-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.fault-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid #d5dbe6;
+  border-radius: 0.4rem;
+  background: #fff;
+}
+
+.fault-editor p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 650;
 }
 
 .site-header {
@@ -202,5 +436,27 @@ input {
 
   .auth-card {
     padding: 1.15rem;
+  }
+
+  .workspace-card {
+    padding: 0.85rem;
+  }
+
+  .session-bar {
+    align-items: flex-start;
+  }
+
+  .session-bar button {
+    flex-shrink: 0;
+  }
+
+  .panel,
+  .nested-panel {
+    padding: 0.75rem;
+  }
+
+  th,
+  td {
+    padding: 0.5rem;
   }
 }

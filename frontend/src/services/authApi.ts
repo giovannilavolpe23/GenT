@@ -77,6 +77,20 @@ async function requestJson(path: string, init: RequestInit): Promise<unknown> {
   return body;
 }
 
+export async function authenticatedRequest<T>(
+  path: string,
+  token: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${token}`);
+  return (await requestJson(path, { ...init, headers })) as T;
+}
+
+export async function publicRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await requestJson(path, init)) as T;
+}
+
 function parseUser(value: unknown): AuthenticatedUser {
   if (!isRecord(value)) {
     throw new Error("La respuesta de autenticación no contiene un usuario válido.");

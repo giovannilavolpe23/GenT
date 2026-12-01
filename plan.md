@@ -7,12 +7,13 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 ## Estado actual
 - Análisis funcional: reglas principales y convenciones temporales confirmadas por el usuario.
 - Persistencia: PostgreSQL aprobada.
-- Esqueleto de carpetas: autorizado y creado. Backend implementado; frontend React/Vite/TypeScript inicializado para autenticación.
+- Esqueleto de carpetas: autorizado y creado. Backend implementado; frontend React/Vite/TypeScript de autenticación y gestión implementado.
 - Backend base: completado. Pasan 20 pruebas, typecheck y build; migración, registro/login contra PostgreSQL y bootstrap administrativo verificados. Las cuentas solicitadas existen en la base.
 - Backend de inventario y reservas: implementación completada; pruebas unitarias/HTTP y PostgreSQL pasaron. La revisión no encontró defectos funcionales confirmados, con observaciones de cobertura registradas abajo. Incluye perfil y catálogo, inventario 1–50, reservas, préstamo mínimo, averías, vencimientos y búsqueda administrativa de estudiantes por apellido/curso.
 - Continuidad entre tickets: implementada y revisada independientemente. Se corrigió el caso de devolución durante el polling con un ticket continuo ya iniciado pero aún `CONFIRMED`; pruebas unitarias, typecheck e integración PostgreSQL pasaron.
 - Sanciones y compensaciones: implementación y revisión independiente completadas junto con la etapa 7. Ciclos, ajustes auditables, pluses y compensaciones verificados; las pruebas finales pasaron.
 - Interfaz mínima de autenticación: implementada y probada desde navegador contra PostgreSQL. JWT en `sessionStorage`, API directa y CORS local desde `http://localhost:5173`.
+- Frontend de gestión (etapa 9): implementados los flujos de estudiante y administrador contra la API. Typecheck/build y navegación de lectura por ambos roles pasaron; revisión independiente y pruebas con respuestas simuladas cubrieron devolución de tickets continuos y edición de suspensiones. Las operaciones de escritura quedan para pruebas end-to-end con datos descartables, sin alterar registros reales.
 - Reglas disciplinarias, vencimientos automáticos y plus: confirmados.
 - Diseño técnico y política de contraseña: aprobados.
 
@@ -26,8 +27,8 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 6. **Implementar backend de inventario y reservas** — implementación completada; 32 pruebas unitarias/HTTP, typecheck y 4 pruebas PostgreSQL pasaron. Revisión independiente sin defectos funcionales confirmados; quedaron observaciones de cobertura y de ausencia de diff Git histórico registradas en la verificación.
 7. **Completar continuidad entre tickets** — implementación, pruebas y revisión independiente completadas. Se corrigió y cubrió el caso de devolución durante el polling cuando el ticket continuo ya comenzó pero sigue `CONFIRMED`.
 8. **Implementar sanciones y compensaciones** — implementación, pruebas y revisión independiente completadas. Cuenta faltas activas en ciclos de tres, recalcula suspensiones al cambiar faltas, permite ajustes administrativos auditables y conserva/activa/consume pluses según las reglas aprobadas.
-9. **Completar frontend e integración** — React/Vite; consumir los contratos REST acordados sin trasladar reglas autoritativas al cliente.
-10. **Probar y revisar** — validar cada etapa antes de marcarla terminada; tester y revisión independiente antes del cierre.
+9. **Completar frontend e integración** — implementación realizada en React/Vite contra los contratos REST, separada por rol y sin trasladar reglas autoritativas al cliente; typecheck, build y lectura en navegador verificados.
+10. **Probar y revisar** — pendiente: ejecutar operaciones de escritura end-to-end con datos de prueba descartables y cerrar cualquier observación antes de dar el sistema por terminado.
 
 Las etapas de implementación no comienzan hasta aprobar sus requisitos y contratos dependientes.
 
@@ -104,7 +105,7 @@ La continuidad conserva el equipo ya entregado y no constituye una nueva asignac
 
 ## Límites, carpetas y contrato de alto nivel
 
-Estructura autorizada; el backend de autenticación, perfil, inventario, reservas, continuidad, sanciones y compensaciones están implementados. Quedan pendientes las interfaces frontend de perfil, reservas, notebooks y administración:
+Estructura autorizada; el backend y las interfaces frontend de autenticación, perfil, reservas, disciplina, notebooks y administración están implementados. La etapa pendiente es la prueba end-to-end con datos descartables:
 
 ```text
 frontend/
@@ -195,12 +196,13 @@ Recursos REST de alto nivel: sesión/usuarios y perfil propio; reservas propias 
 - **Etapa 7 — pruebas pasaron:** `backend/npm test` (33 pruebas), `npm run typecheck` y `npm run test:integration` (10 pruebas PostgreSQL). La integración cubre ambos órdenes, préstamo compartido, vencimiento con préstamo activo, fin de ticket sin cierre físico, devolución temprana, demora desde el último ticket válido, conflicto sin mutación y vencimiento de ticket enlazado con job retrasado.
 - **Etapa 8 — pasó:** `backend/npm test` (35 pruebas), `npm run typecheck` y `npm run test:integration` (12 pruebas PostgreSQL). Se verificaron ciclos y solapamientos, ajuste directo/recalculo por faltas, bloqueo de nuevas reservas suspendidas, plus activado/no usado, umbral de 15 minutos, consumo y compensación a una reserva afectada ya iniciada, incluso si su inicio precede al fin reservado pero ocurre después de la entrega.
 - **Revisión independiente de etapas 7 y 8 — completada:** se detectó y corrigió un caso de devolución durante el polling: un ticket continuo ya iniciado pero aún `CONFIRMED` podía quedar desvinculado y calcular mal la demora. El tester pidió fortalecer la reproducción para preservar los 15 minutos entre turnos y que el falso positivo superara cinco minutos; la prueba de integración ahora cubre ese intervalo y verifica estados y ausencia de faltas.
-- **Siguiente paso:** completar frontend e integración (etapa 9).
+- **Siguiente paso:** probar los flujos end-to-end de frontend con datos de prueba descartables (etapa 10).
 
 ## Fuentes y estado de archivos
 
 - Consultados: `AGENTS.md`, `idea.md`, `plan.md` y `.github/agents/arquitecto.md`.
 - Actualizados: `AGENTS.md`, `idea.md` y `plan.md`; implementados backend de autenticación y frontend mínimo en React/Vite; CORS local documentado en `backend/README.md`; frontend documentado en `frontend/README.md`.
 - Etapa 6: backend y contrato operativo documentados en `backend/README.md`; pruebas unitarias/HTTP e integración PostgreSQL verificadas. No se modificaron `idea.md` ni el frontend en esta etapa.
-- Etapa 7: reglas aclaradas en `idea.md`, secuencia actualizada aquí y contrato de continuidad en `backend/README.md`; pruebas ejecutadas. La revisión independiente final sigue pendiente.
+- Etapa 7: reglas aclaradas en `idea.md`, secuencia actualizada aquí y contrato de continuidad en `backend/README.md`; revisión independiente completada y caso de devolución durante polling corregido y cubierto.
 - Etapa 8: implementación y contratos documentados en `backend/README.md`; se aclaró en `idea.md` que el plus se consume solo si la devolución supera el fin reservado. No se modificó el frontend.
+- Etapa 9: flujos de estudiante y administrador documentados en `frontend/README.md`; typecheck/build y lectura en navegador verificados. No se probaron escrituras contra registros reales.
