@@ -14,6 +14,7 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 - Sanciones y compensaciones: implementación y revisión independiente completadas junto con la etapa 7. Ciclos, ajustes auditables, pluses y compensaciones verificados; las pruebas finales pasaron.
 - Interfaz mínima de autenticación: implementada y probada desde navegador contra PostgreSQL. JWT en `sessionStorage`, API directa y CORS local desde `http://localhost:5173`.
 - Frontend de gestión (etapa 9): implementados los flujos de estudiante y administrador contra la API. `GET /api/admin/reservations` expone `loanStatus` para distinguir préstamos activos/cerrados; el frontend solo ofrece devolución para préstamos activos, incluso si su ticket está `COMPLETED`. Typecheck/build, navegación de lectura, pruebas focalizadas y operaciones de escritura E2E con datos descartables pasaron en las etapas 9 y 10.
+- Rediseño visual (etapa 11): dirección aprobada **Horario de turnos**; se aplicó a acceso/registro, estudiante y administración. Incluye perfil en modal accesible, dropdowns operables por teclado, toasts y fuentes autoalojadas. Typecheck/build y render de acceso en escritorio/móvil y navegación administrativa/inventario pasaron; no se verificaron operaciones autenticadas de escritura en esta etapa.
 - Reglas disciplinarias, vencimientos automáticos y plus: confirmados.
 - Diseño técnico y política de contraseña: aprobados.
 
@@ -29,6 +30,7 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 8. **Implementar sanciones y compensaciones** — implementación, pruebas y revisión independiente completadas. Cuenta faltas activas en ciclos de tres, recalcula suspensiones al cambiar faltas, permite ajustes administrativos auditables y conserva/activa/consume pluses según las reglas aprobadas.
 9. **Completar frontend e integración** — implementación realizada en React/Vite contra los contratos REST, separada por rol y sin trasladar reglas autoritativas al cliente; incluye el estado de préstamo en reservas administrativas para no ofrecer devoluciones de préstamos cerrados. Typecheck, build y lectura en navegador verificados.
 10. **Probar y revisar** — completada: se ejecutaron flujos de escritura de estudiante y administrador desde navegador contra un backend y esquema PostgreSQL aislados, usando datos descartables. No se reprodujeron defectos; los límites temporales restantes están cubiertos por pruebas unitarias e integración de backend.
+11. **Rediseñar la interfaz visual** — completada: composición **Horario de turnos** aplicada a los flujos existentes sin modificar reglas ni contratos REST. Se validaron typecheck, build, render y navegación administrativa; no se hicieron escrituras contra el backend en esta etapa.
 
 Las etapas de implementación no comienzan hasta aprobar sus requisitos y contratos dependientes.
 
@@ -206,3 +208,4 @@ Recursos REST de alto nivel: sesión/usuarios y perfil propio; reservas propias 
 - Etapa 7: reglas aclaradas en `idea.md`, secuencia actualizada aquí y contrato de continuidad en `backend/README.md`; revisión independiente completada y caso de devolución durante polling corregido y cubierto.
 - Etapa 8: implementación y contratos documentados en `backend/README.md`; se aclaró en `idea.md` que el plus se consume solo si la devolución supera el fin reservado. No se modificó el frontend.
 - Etapa 9: flujos de estudiante y administrador documentados en `frontend/README.md`; se añadió `loanStatus` al contrato de reservas administrativas y se ocultó la acción de devolución cuando está cerrado. Typecheck/build, lecturas en navegador y pruebas focalizadas verificadas; no se probaron escrituras contra registros reales.
+- Etapa 11: se agregó `DESIGN.md` con la dirección aprobada, paleta, tipografía, composición, interacción y responsividad. Las fuentes DM Sans y JetBrains Mono se sirven localmente con su licencia; no se cambió backend, API ni lógica de negocio.

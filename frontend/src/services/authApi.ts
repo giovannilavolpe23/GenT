@@ -31,6 +31,36 @@ export class HttpError extends Error {
   }
 }
 
+const userErrorMessages: Record<string, string> = {
+  INVALID_CREDENTIALS: "El email o la contraseña no coinciden. Revisalos e intentá de nuevo.",
+  EMAIL_ALREADY_REGISTERED: "Ese email ya tiene una cuenta. Iniciá sesión o probá con otro.",
+  PROFILE_REQUIRED: "Completá tu nombre, apellido y curso desde tu perfil antes de reservar.",
+  INVALID_PROFILE: "Completá tu nombre, apellido y curso para guardar el perfil.",
+  INVALID_COURSE: "Seleccioná un curso de la lista para guardar el perfil.",
+  STUDENT_SUSPENDED: "Tu suspensión sigue vigente. Revisá su fecha de finalización en tu estado.",
+  ACTIVE_RESERVATION_LIMIT: "Ya tenés dos reservas pendientes o en curso. Cancelá una que todavía puedas cancelar antes de pedir otra.",
+  STUDENT_RESERVATION_OVERLAP: "Ya tenés otra reserva en ese horario. Elegí otro momento.",
+  NO_NOTEBOOK_AVAILABLE: "No hay notebooks disponibles en ese horario. Probá con otro horario.",
+  RESERVATION_EXPIRED: "Venció el plazo de retiro y la reserva se canceló. Podés pedir otra cuando tu estado lo permita.",
+  RESERVATION_NOT_CANCELLABLE: "Esta reserva ya no se puede cancelar desde aquí. Consultá al encargado.",
+  RESERVATION_NOT_DELIVERABLE: "Esta reserva no admite una entrega ahora. Actualizá la operación y verificá su estado.",
+  PLUS_NOT_AVAILABLE: "El estudiante no tiene una compensación disponible para aplicar.",
+  PLUS_NOT_ACTIVATABLE: "La compensación no se puede usar en esta reserva.",
+  NOTEBOOK_UNAVAILABLE: "La notebook asignada no está disponible. Actualizá la operación para ver su estado.",
+  LOAN_ALREADY_CLOSED: "Este préstamo ya está cerrado. Actualizá la operación para ver su estado.",
+  FORBIDDEN: "No tenés permiso para realizar esta acción.",
+  INTERNAL_SERVER_ERROR: "No pudimos completar la acción por un problema del servicio. Intentá nuevamente más tarde."
+};
+
+export function userFacingMessage(error: unknown): string {
+  if (error instanceof HttpError) {
+    return (error.code && userErrorMessages[error.code]) || error.message;
+  }
+  return error instanceof Error
+    ? error.message
+    : "No pudimos completar la acción. Intentá nuevamente.";
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -46,7 +76,7 @@ async function readJson(response: Response): Promise<unknown> {
     if (!response.ok) {
       return null;
     }
-    throw new Error("La respuesta del servidor no contiene JSON válido.");
+    throw new Error("No pudimos leer la respuesta. Intentá nuevamente.");
   }
 }
 
@@ -55,9 +85,7 @@ async function requestJson(path: string, init: RequestInit): Promise<unknown> {
   try {
     response = await fetch(`${API_BASE_URL}${path}`, init);
   } catch {
-    throw new Error(
-      "No se pudo conectar con el servidor. Comprobá que el backend esté activo en http://localhost:3000."
-    );
+    throw new Error("No pudimos conectar con el servicio. Revisá tu conexión e intentá de nuevo.");
   }
 
   const body = await readJson(response);
@@ -67,9 +95,9 @@ async function requestJson(path: string, init: RequestInit): Promise<unknown> {
     const message =
       typeof errorBody?.message === "string"
         ? errorBody.message
-        : `La solicitud falló (HTTP ${response.status}).`;
+        : "No se pudo completar la solicitud. Revisá los datos e intentá de nuevo.";
     throw new HttpError(
-      code ? `${code}: ${message}` : message,
+      message,
       response.status,
       code
     );
@@ -93,13 +121,13 @@ export async function publicRequest<T>(path: string, init: RequestInit = {}): Pr
 
 function parseUser(value: unknown): AuthenticatedUser {
   if (!isRecord(value)) {
-    throw new Error("La respuesta de autenticación no contiene un usuario válido.");
+    throw new Error("No pudimos validar los datos de tu cuenta. Intentá nuevamente.");
   }
 
   const { id, email, role } = value;
   const parsedRole = parseRole(role);
   if (typeof id !== "string" || typeof email !== "string" || !parsedRole) {
-    throw new Error("La respuesta de autenticación no contiene un usuario válido.");
+    throw new Error("No pudimos validar los datos de tu cuenta. Intentá nuevamente.");
   }
   return { id, email, role: parsedRole };
 }
@@ -112,11 +140,11 @@ export async function register(email: string, password: string): Promise<Authent
   });
 
   if (!isRecord(body) || !isRecord(body.user)) {
-    throw new Error("La respuesta de registro no contiene un usuario válido.");
+    throw new Error("No pudimos validar los datos de tu cuenta. Intentá nuevamente.");
   }
   const user = parseUser(body.user);
   if (user.role !== "STUDENT") {
-    throw new Error("El registro público no devolvió un usuario estudiante.");
+    throw new Error("No pudimos validar tu cuenta. Contactá al encargado del establecimiento.");
   }
   return user;
 }
@@ -132,10 +160,10 @@ export async function login(
   });
 
   if (!isRecord(body) || typeof body.accessToken !== "string") {
-    throw new Error("La respuesta de inicio de sesión no contiene un token válido.");
+    throw new Error("No pudimos validar el inicio de sesión. Intentá de nuevo.");
   }
   if (body.tokenType !== "Bearer" || body.expiresIn !== 3600) {
-    throw new Error("La respuesta de inicio de sesión tiene un formato inesperado.");
+    throw new Error("No pudimos validar el inicio de sesión. Intentá de nuevo.");
   }
   return { accessToken: body.accessToken, user: parseUser(body.user) };
 }
@@ -147,12 +175,12 @@ export async function getCurrentUser(token: string): Promise<SessionUser> {
   });
 
   if (!isRecord(body) || !isRecord(body.user)) {
-    throw new Error("La respuesta de sesión no contiene un usuario válido.");
+    throw new Error("No pudimos recuperar tu sesión. Iniciá sesión nuevamente.");
   }
   const { id, role } = body.user;
   const parsedRole = parseRole(role);
   if (typeof id !== "string" || !parsedRole) {
-    throw new Error("La respuesta de sesión no contiene un usuario válido.");
+    throw new Error("No pudimos recuperar tu sesión. Iniciá sesión nuevamente.");
   }
   return { id, role: parsedRole };
 }

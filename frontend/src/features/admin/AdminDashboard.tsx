@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { HttpError } from "../../services/authApi";
+import { HttpError, userFacingMessage } from "../../services/authApi";
 import {
   adjustSuspension,
   deliverReservation,
@@ -18,6 +18,8 @@ import {
   type Notebook
 } from "../../services/resourceApi";
 import { dateTimeLocalToIso, formatDateTime, toDateTimeLocal } from "../../utils/dateTime";
+import Dropdown from "../../components/Dropdown";
+import Toast, { type ToastMessage } from "../../components/Toast";
 
 interface AdminDashboardProps {
   token: string;
@@ -25,10 +27,6 @@ interface AdminDashboardProps {
 }
 
 type AdminView = "operation" | "students" | "notebooks";
-
-function messageFrom(error: unknown): string {
-  return error instanceof Error ? error.message : "Ocurrió un error inesperado.";
-}
 
 function statusLabel(status: AdminReservation["status"]): string {
   const labels: Record<AdminReservation["status"], string> = {
@@ -39,6 +37,42 @@ function statusLabel(status: AdminReservation["status"]): string {
     EXPIRED: "Vencida"
   };
   return labels[status];
+}
+
+type ShiftName = "morning" | "afternoon" | "night";
+
+const shifts: Array<{ id: ShiftName; label: string; start: number; end: number }> = [
+  { id: "morning", label: "Mañana", start: 7 * 60 + 45, end: 12 * 60 + 45 },
+  { id: "afternoon", label: "Tarde", start: 13 * 60, end: 18 * 60 },
+  { id: "night", label: "Noche", start: 18 * 60, end: 23 * 60 }
+];
+
+function argentinaDateKey(value: string | Date): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function minutesInArgentina(value: string): number {
+  const date = new Date(value);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)]));
+  return values.hour * 60 + values.minute;
+}
+
+function minutesToTime(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
 export default function AdminDashboard({
@@ -60,12 +94,21 @@ export default function AdminDashboard({
   const [notice, setNotice] = useState("");
   const [activatePlus, setActivatePlus] = useState<Record<string, boolean>>({});
   const [markOutOfService, setMarkOutOfService] = useState<Record<string, boolean>>({});
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [selectedShift, setSelectedShift] = useState<ShiftName>("morning");
+  const [selectedDate, setSelectedDate] = useState(argentinaDateKey(new Date()));
+
+  function showToast(kind: ToastMessage["kind"], message: string) {
+    setToast({ id: Date.now(), kind, message });
+  }
 
   const handleError = useCallback((requestError: unknown) => {
     if (requestError instanceof HttpError && requestError.status === 401) {
       onUnauthorized();
     } else {
-      setError(messageFrom(requestError));
+      const message = userFacingMessage(requestError);
+      setError(message);
+      setToast({ id: Date.now(), kind: "error", message });
     }
   }, [onUnauthorized]);
 
@@ -79,6 +122,11 @@ export default function AdminDashboard({
       ]);
       setReservations(nextReservations);
       setNotebooks(nextNotebooks);
+      if (nextReservations.length > 0) {
+        const dates = [...new Set(nextReservations.map((reservation) => argentinaDateKey(reservation.startAt)))].sort();
+        const today = argentinaDateKey(new Date());
+        setSelectedDate(dates.find((date) => date >= today) ?? dates[0]);
+      }
     } catch (requestError) {
       handleError(requestError);
     } finally {
@@ -132,6 +180,7 @@ export default function AdminDashboard({
     try {
       await deliverReservation(token, reservation.id, activatePlus[reservation.id] ?? false);
       setNotice(`Entrega registrada para la notebook ${reservation.notebookNumber}.`);
+      showToast("success", `Entrega registrada para la notebook ${reservation.notebookNumber}.`);
       await reloadOperation();
     } catch (requestError) {
       handleError(requestError);
@@ -163,6 +212,7 @@ export default function AdminDashboard({
           : "Notebook disponible."
       ];
       setNotice(details.join(" "));
+      showToast("success", "Devolución registrada.");
       await reloadOperation();
     } catch (requestError) {
       handleError(requestError);
@@ -178,6 +228,7 @@ export default function AdminDashboard({
     try {
       await restoreNotebook(token, notebook.number);
       setNotice(`Notebook ${notebook.number} rehabilitada.`);
+      showToast("success", `Notebook ${notebook.number} rehabilitada.`);
       await reloadOperation();
     } catch (requestError) {
       handleError(requestError);
@@ -192,6 +243,7 @@ export default function AdminDashboard({
 
   return (
     <div className="dashboard">
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
       <nav className="tab-row" aria-label="Secciones administrativas">
         <button type="button" className={view === "operation" ? "tab-active" : "button-secondary"} onClick={() => setView("operation")}>
           Operación
@@ -207,105 +259,122 @@ export default function AdminDashboard({
       {notice && <p className="message message-success" role="status">{notice}</p>}
 
       {view === "operation" && (
-        <section className="panel" aria-labelledby="admin-reservations-title">
-          <div className="section-heading">
-            <h2 id="admin-reservations-title">Reservas y préstamos</h2>
-            <button type="button" className="button-secondary" onClick={() => void reloadOperation()} disabled={busy}>
+        <section className="operation-view" aria-labelledby="admin-reservations-title">
+          <header className="workspace-heading operation-heading">
+            <div>
+              <h1 id="admin-reservations-title">Operación</h1>
+              <p>Reservas reales ordenadas por turno y horario.</p>
+            </div>
+            <button type="button" className="button-secondary" onClick={() => void reloadOperation()} disabled={busy || loading}>
               Actualizar
             </button>
-          </div>
+          </header>
           {loading ? (
-            <p role="status">Cargando reservas…</p>
-          ) : reservations.length === 0 ? (
-            <p>No hay reservas para mostrar.</p>
+            <div className="loading-state" role="status"><span className="loading-line" />Cargando reservas…</div>
           ) : (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr><th>Estudiante</th><th>Inicio</th><th>Fin</th><th>Notebook</th><th>Estado</th><th>Plus</th><th>Acciones</th></tr>
-                </thead>
-                <tbody>
-                  {reservations.map((reservation) => {
-                    const loanTickets = reservation.loanId
-                      ? reservations.filter((item) =>
-                        item.loanId === reservation.loanId &&
-                        (item.status === "IN_USE" || item.status === "COMPLETED")
-                      )
-                      : [];
-                    const returnCandidate =
-                      loanTickets.find((item) => item.status === "IN_USE") ?? loanTickets[0];
-                    const activeLoanPrimary = Boolean(
-                      reservation.loanStatus === "ACTIVE" &&
-                      returnCandidate?.id === reservation.id
+            <>
+              <div className="turn-heading">
+                <div>
+                  <h2>{new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${selectedDate}T12:00:00`))}</h2>
+                  <p>{shifts.find((shift) => shift.id === selectedShift)?.label} · {minutesToTime(shifts.find((shift) => shift.id === selectedShift)!.start)}–{minutesToTime(shifts.find((shift) => shift.id === selectedShift)!.end)}</p>
+                </div>
+                <div className="date-controls" aria-label="Cambiar fecha">
+                  <button type="button" className="icon-button" aria-label="Día anterior" onClick={() => {
+                    const date = new Date(`${selectedDate}T12:00:00`);
+                    date.setDate(date.getDate() - 1);
+                    setSelectedDate(argentinaDateKey(date));
+                  }}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m12 4-6 6 6 6" /></svg>
+                  </button>
+                  <button type="button" className="icon-button" aria-label="Día siguiente" onClick={() => {
+                    const date = new Date(`${selectedDate}T12:00:00`);
+                    date.setDate(date.getDate() + 1);
+                    setSelectedDate(argentinaDateKey(date));
+                  }}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m8 4 6 6-6 6" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div className="timetable-layout">
+                <aside className="shift-list" aria-label="Turnos">
+                  <strong>Turnos</strong>
+                  {shifts.map((shift) => (
+                    <button
+                      type="button"
+                      key={shift.id}
+                      className={selectedShift === shift.id ? "shift-selected" : ""}
+                      onClick={() => setSelectedShift(shift.id)}
+                    >
+                      <span>{shift.label}</span><small>{minutesToTime(shift.start)}</small>
+                    </button>
+                  ))}
+                </aside>
+                <div className="timetable" aria-label="Agenda de reservas">
+                  {(() => {
+                    const shift = shifts.find((item) => item.id === selectedShift)!;
+                    const dayReservations = reservations.filter((reservation) =>
+                      argentinaDateKey(reservation.startAt) === selectedDate &&
+                      minutesInArgentina(reservation.startAt) >= shift.start &&
+                      minutesInArgentina(reservation.startAt) < shift.end
                     );
-                    return (
-                      <tr key={reservation.id}>
-                        <td>
-                          {[reservation.firstName, reservation.lastName].filter(Boolean).join(" ") || reservation.studentEmail}
-                          <small className="table-note">{reservation.course ?? ""}</small>
-                        </td>
-                        <td>{formatDateTime(reservation.startAt)}</td>
-                        <td>{formatDateTime(reservation.endAt)}</td>
-                        <td>{reservation.notebookNumber}</td>
-                        <td>
-                          {statusLabel(reservation.status)}
-                          {reservation.reason && <small className="table-note">{reservation.reason}</small>}
-                        </td>
-                        <td>{reservation.plusAvailable ? "Pendiente" : "—"}</td>
-                        <td className="actions-cell">
-                          {reservation.status === "CONFIRMED" && !reservation.loanId && (
-                            <>
-                              {reservation.plusAvailable && (
-                                <label className="inline-check">
-                                  <input
-                                    type="checkbox"
-                                    checked={activatePlus[reservation.id] ?? false}
-                                    onChange={(event) => setActivatePlus((current) => ({
-                                      ...current,
-                                      [reservation.id]: event.target.checked
-                                    }))}
-                                    disabled={busy}
-                                  />
-                                  Activar plus
+                    if (dayReservations.length === 0) {
+                      return <div className="timetable-empty"><strong>Sin reservas en este turno</strong><p>Las nuevas reservas confirmadas aparecerán aquí.</p></div>;
+                    }
+                    const hourMarkers: number[] = [];
+                    for (let minute = shift.start; minute < shift.end; minute += 60) hourMarkers.push(minute);
+                    return hourMarkers.map((hour) => (
+                      <div className="time-row" key={hour}>
+                        <div className="time-label">{minutesToTime(hour)}</div>
+                        {[0, 15, 30, 45].map((offset) => {
+                          const slotStart = hour + offset;
+                          const slotEnd = slotStart + 15;
+                          const reservation = dayReservations.find((item) =>
+                            minutesInArgentina(item.startAt) < slotEnd &&
+                            minutesInArgentina(item.endAt) > slotStart
+                          );
+                          if (!reservation) return <div className="time-slot" key={offset}><small>{minutesToTime(slotStart)}–{minutesToTime(slotEnd)}</small></div>;
+                          const loanTickets = reservation.loanId
+                            ? reservations.filter((item) => item.loanId === reservation.loanId && (item.status === "IN_USE" || item.status === "COMPLETED"))
+                            : [];
+                          const returnCandidate = loanTickets.find((item) => item.status === "IN_USE") ?? loanTickets[0];
+                          const activeLoanPrimary = reservation.loanStatus === "ACTIVE" && returnCandidate?.id === reservation.id;
+                          const name = [reservation.firstName, reservation.lastName].filter(Boolean).join(" ") || reservation.studentEmail;
+                          return (
+                            <div className="time-slot" key={offset}>
+                              <small>{minutesToTime(slotStart)}–{minutesToTime(slotEnd)}</small>
+                              <button
+                                type="button"
+                                className={reservation.status === "IN_USE" ? "reservation-entry reservation-live" : "reservation-entry"}
+                                onClick={() => {
+                                  if (reservation.status === "CONFIRMED" && !reservation.loanId) void handleDeliver(reservation);
+                                  else if (activeLoanPrimary && reservation.loanId) void handleReturn(reservation);
+                                }}
+                                disabled={busy || (!((reservation.status === "CONFIRMED" && !reservation.loanId) || activeLoanPrimary))}
+                              >
+                                <strong>{name}</strong>
+                                <span>NB {String(reservation.notebookNumber).padStart(2, "0")} · {statusLabel(reservation.status)}</span>
+                              </button>
+                              {reservation.status === "CONFIRMED" && reservation.plusAvailable && (
+                                <label className="inline-check compact-check">
+                                  <input type="checkbox" checked={activatePlus[reservation.id] ?? false} onChange={(event) => setActivatePlus((current) => ({ ...current, [reservation.id]: event.target.checked }))} disabled={busy} />
+                                  Usar los 10 minutos extra
                                 </label>
                               )}
-                              <button type="button" disabled={busy} onClick={() => void handleDeliver(reservation)}>
-                                Registrar entrega
-                              </button>
-                            </>
-                          )}
-                          {activeLoanPrimary && reservation.loanId && (
-                            <>
-                              {reservation.status === "COMPLETED" && (
-                                <small className="table-note">
-                                  El ticket terminó; el préstamo físico puede seguir activo.
-                                </small>
+                              {activeLoanPrimary && (
+                                <label className="inline-check compact-check">
+                                  <input type="checkbox" checked={markOutOfService[reservation.loanId!] ?? false} onChange={(event) => setMarkOutOfService((current) => ({ ...current, [reservation.loanId!]: event.target.checked }))} disabled={busy} />
+                                  Fuera de servicio
+                                </label>
                               )}
-                              <label className="inline-check">
-                                <input
-                                  type="checkbox"
-                                  checked={markOutOfService[reservation.loanId] ?? false}
-                                  onChange={(event) => setMarkOutOfService((current) => ({
-                                    ...current,
-                                    [reservation.loanId!]: event.target.checked
-                                  }))}
-                                  disabled={busy}
-                                />
-                                Marcar fuera de servicio
-                              </label>
-                              <button type="button" disabled={busy} onClick={() => void handleReturn(reservation)}>
-                                Registrar devolución
-                              </button>
-                            </>
-                          )}
-                          {!activeLoanPrimary && reservation.status !== "CONFIRMED" && reservation.status !== "IN_USE" && "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+            </>
           )}
         </section>
       )}
@@ -379,7 +448,11 @@ export default function AdminDashboard({
                   discipline={discipline}
                   onChange={updateDiscipline}
                   onUnauthorized={onUnauthorized}
-                  onError={setError}
+                  onError={(message) => {
+                    setError(message);
+                    if (message) showToast("error", message);
+                  }}
+                  onSuccess={(message) => showToast("success", message)}
                 />
               ) : (
                 <p role="status">Cargando disciplina…</p>
@@ -427,6 +500,7 @@ interface DisciplineEditorProps {
   onChange: (discipline: AdminDiscipline) => void;
   onUnauthorized: () => void;
   onError: (message: string) => void;
+  onSuccess: (message: string) => void;
 }
 
 function DisciplineEditor({
@@ -434,7 +508,8 @@ function DisciplineEditor({
   discipline,
   onChange,
   onUnauthorized,
-  onError
+  onError,
+  onSuccess
 }: DisciplineEditorProps) {
   const [suspendedUntil, setSuspendedUntil] = useState(
     discipline.suspendedUntil ? toDateTimeLocal(discipline.suspendedUntil) : ""
@@ -461,9 +536,10 @@ function DisciplineEditor({
       );
       onChange(updated);
       setSuspensionReason("");
+      onSuccess(suspendedUntil ? "Suspensión actualizada." : "Suspensión retirada.");
     } catch (requestError) {
       if (requestError instanceof HttpError && requestError.status === 401) onUnauthorized();
-      else onError(messageFrom(requestError));
+      else onError(userFacingMessage(requestError));
     } finally {
       setSavingSuspension(false);
     }
@@ -471,7 +547,11 @@ function DisciplineEditor({
 
   return (
     <>
-      <p>Plus pendiente: <strong>{discipline.plusPending ? "Sí" : "No"}</strong></p>
+      <p>
+        {discipline.plusPending
+          ? "El estudiante tiene 10 minutos extra disponibles."
+          : "El estudiante no tiene tiempo extra pendiente."}
+      </p>
       <p>
         Suspensión vigente:{" "}
         {discipline.suspendedUntil ? formatDateTime(discipline.suspendedUntil) : "Ninguna"}
@@ -506,6 +586,7 @@ function DisciplineEditor({
               onChange={onChange}
               onUnauthorized={onUnauthorized}
               onError={onError}
+              onSuccess={onSuccess}
             />
           ))}
         </div>
@@ -539,6 +620,7 @@ interface FaultEditorProps {
   onChange: (discipline: AdminDiscipline) => void;
   onUnauthorized: () => void;
   onError: (message: string) => void;
+  onSuccess: (message: string) => void;
 }
 
 function FaultEditor({
@@ -546,7 +628,8 @@ function FaultEditor({
   token,
   onChange,
   onUnauthorized,
-  onError
+  onError,
+  onSuccess
 }: FaultEditorProps) {
   const [type, setType] = useState<FaultType>(fault.type);
   const [occurredAt, setOccurredAt] = useState(toDateTimeLocal(fault.occurredAt));
@@ -566,9 +649,10 @@ function FaultEditor({
         reason: reason.trim() || undefined
       }));
       setReason("");
+      onSuccess("Falta actualizada.");
     } catch (requestError) {
       if (requestError instanceof HttpError && requestError.status === 401) onUnauthorized();
-      else onError(messageFrom(requestError));
+      else onError(userFacingMessage(requestError));
     } finally {
       setSaving(false);
     }
@@ -577,14 +661,17 @@ function FaultEditor({
   return (
     <form className="fault-editor" onSubmit={handleSave}>
       <p>Falta de reserva {fault.reservationId.slice(0, 8)}</p>
-      <label>
-        Tipo
-        <select value={type} onChange={(event) => setType(event.target.value as FaultType)}>
-          <option value="NO_SHOW">No retiró</option>
-          <option value="LATE_CANCELLATION">Cancelación tardía</option>
-          <option value="LATE_RETURN">Devolución tardía</option>
-        </select>
-      </label>
+      <Dropdown
+        label="Tipo"
+        value={type}
+        options={[
+          { value: "NO_SHOW", label: "No retiró" },
+          { value: "LATE_CANCELLATION", label: "Cancelación tardía" },
+          { value: "LATE_RETURN", label: "Devolución tardía" }
+        ]}
+        onChange={(value) => setType(value as FaultType)}
+        disabled={saving}
+      />
       <label>
         Ocurrida
         <input type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} required />

@@ -120,7 +120,7 @@ export function RegisterForm({ busy, onSubmit, onChangeMode }: FormProps) {
   return (
     <section aria-labelledby="register-title">
       <h1 id="register-title">Crear cuenta de estudiante</h1>
-      <p>El registro público crea una cuenta con rol de estudiante.</p>
+      <p>Creá tu cuenta para empezar a reservar notebooks en ET28.</p>
       <form onSubmit={handleSubmit} noValidate>
         <label htmlFor="register-email">Email</label>
         <input
@@ -135,7 +135,7 @@ export function RegisterForm({ busy, onSubmit, onChangeMode }: FormProps) {
           aria-describedby="register-email-help"
         />
         <span id="register-email-help" className="field-help">
-          Se normaliza en el servidor al guardar la cuenta.
+          Usaremos este email para identificar tu cuenta.
         </span>
 
         <label htmlFor="register-password">Contraseña</label>
