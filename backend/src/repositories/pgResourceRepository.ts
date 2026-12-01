@@ -536,6 +536,7 @@ export class PgResourceRepository implements ResourceRepository {
       first_name: string | null;
       last_name: string | null;
       course: string | null;
+      loan_status: "ACTIVE" | "CLOSED" | null;
     }>(
       `SELECT r.id, r.student_id, r.notebook_number, r.start_at, r.end_at, r.status, r.reason,
               r.loan_id, r.created_at,
@@ -544,10 +545,11 @@ export class PgResourceRepository implements ResourceRepository {
                 WHERE r2.student_id = r.student_id AND r2.status IN ('CONFIRMED', 'IN_USE')
                 ORDER BY r2.start_at, r2.id LIMIT 1
               )) AS plus_available, u.email,
-              p.first_name, p.last_name, p.course
+              p.first_name, p.last_name, p.course, l.status AS loan_status
        FROM reservations r
        JOIN users u ON u.id = r.student_id
        LEFT JOIN student_profiles p ON p.user_id = r.student_id
+       LEFT JOIN loans l ON l.id = r.loan_id
        ORDER BY r.start_at DESC, r.id`
     );
     return result.rows.map((row) => ({
@@ -555,7 +557,8 @@ export class PgResourceRepository implements ResourceRepository {
       studentEmail: row.email,
       firstName: row.first_name,
       lastName: row.last_name,
-      course: row.course
+      course: row.course,
+      loanStatus: row.loan_id === null ? null : row.loan_status!
     }));
   }
 

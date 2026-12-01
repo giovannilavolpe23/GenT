@@ -191,6 +191,61 @@ describe("integración PostgreSQL aislada para recursos y locks", { skip: !isLoc
     );
   });
 
+  it("expone el estado real del préstamo en reservas administrativas", async () => {
+    const studentId = randomUUID();
+    const reservationIds = [randomUUID(), randomUUID(), randomUUID()];
+    const [activeLoanId, closedLoanId] = [randomUUID(), randomUUID()];
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Loan status', '1°1')",
+      [studentId]
+    );
+    await testPool.query(
+      `INSERT INTO reservations (id, student_id, notebook_number, start_at, end_at)
+       VALUES
+         ($1, $4, 1, clock_timestamp() + interval '1 day', clock_timestamp() + interval '1 day 15 minutes'),
+         ($2, $4, 2, clock_timestamp() + interval '2 days', clock_timestamp() + interval '2 days 15 minutes'),
+         ($3, $4, 3, clock_timestamp() + interval '3 days', clock_timestamp() + interval '3 days 15 minutes')`,
+      [...reservationIds, studentId]
+    );
+    const deliveredAt = new Date();
+    await testPool.query(
+      `INSERT INTO loans (id, reservation_id, student_id, notebook_number, delivered_at, returned_at, status)
+       VALUES
+         ($1, $2, $5, 2, $6, NULL, 'ACTIVE'),
+         ($3, $4, $5, 3, $6, $7, 'CLOSED')`,
+      [
+        activeLoanId,
+        reservationIds[1],
+        closedLoanId,
+        reservationIds[2],
+        studentId,
+        deliveredAt,
+        new Date(deliveredAt.getTime() + 60_000)
+      ]
+    );
+    await testPool.query(
+      "UPDATE reservations SET loan_id = $1 WHERE id = $2",
+      [activeLoanId, reservationIds[1]]
+    );
+    await testPool.query(
+      "UPDATE reservations SET loan_id = $1 WHERE id = $2",
+      [closedLoanId, reservationIds[2]]
+    );
+
+    const reservations = await repository.listAdminReservations();
+    const byId = new Map(reservations.map((reservation) => [reservation.id, reservation]));
+    assert.equal(byId.get(reservationIds[0])?.loanId, null);
+    assert.equal(byId.get(reservationIds[0])?.loanStatus, null);
+    assert.equal(byId.get(reservationIds[1])?.loanId, activeLoanId);
+    assert.equal(byId.get(reservationIds[1])?.loanStatus, "ACTIVE");
+    assert.equal(byId.get(reservationIds[2])?.loanId, closedLoanId);
+    assert.equal(byId.get(reservationIds[2])?.loanStatus, "CLOSED");
+  });
+
   it("completa continuidad independiente del orden y nunca reabre ni vence un ticket continuo", async () => {
     const studentId = randomUUID();
     await testPool.query(

@@ -98,7 +98,8 @@ class MemoryResources implements ResourceRepository {
       studentEmail: `${item.studentId}@example.edu`,
       firstName: null,
       lastName: null,
-      course: null
+      course: null,
+      loanStatus: null
     }));
   }
 
@@ -434,6 +435,10 @@ describe("contrato HTTP de perfil y acceso a recursos", () => {
   it("permite al administrador ver reservas y notebooks, no a estudiantes", async () => {
     const adminReservations = await send("/api/admin/reservations", adminToken);
     assert.equal(adminReservations.status, 200);
+    const adminReservationsBody = await adminReservations.json() as {
+      reservations: AdminReservation[];
+    };
+    assert.equal(adminReservationsBody.reservations[0]?.loanStatus, null);
     const adminNotebooks = await send("/api/admin/notebooks", adminToken);
     assert.equal(adminNotebooks.status, 200);
     const studentNotebooks = await send("/api/admin/notebooks", studentToken);

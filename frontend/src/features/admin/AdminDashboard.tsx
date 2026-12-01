@@ -60,7 +60,6 @@ export default function AdminDashboard({
   const [notice, setNotice] = useState("");
   const [activatePlus, setActivatePlus] = useState<Record<string, boolean>>({});
   const [markOutOfService, setMarkOutOfService] = useState<Record<string, boolean>>({});
-  const [closedLoanIds, setClosedLoanIds] = useState<Set<string>>(() => new Set());
 
   const handleError = useCallback((requestError: unknown) => {
     if (requestError instanceof HttpError && requestError.status === 401) {
@@ -153,7 +152,6 @@ export default function AdminDashboard({
         loanId,
         markOutOfService[loanId] ?? false
       );
-      setClosedLoanIds((current) => new Set(current).add(loanId));
       const details = [
         "Devolución registrada.",
         result.faultCreated ? "Se registró una falta." : "No se registró una falta.",
@@ -237,8 +235,7 @@ export default function AdminDashboard({
                     const returnCandidate =
                       loanTickets.find((item) => item.status === "IN_USE") ?? loanTickets[0];
                     const activeLoanPrimary = Boolean(
-                      reservation.loanId &&
-                      !closedLoanIds.has(reservation.loanId) &&
+                      reservation.loanStatus === "ACTIVE" &&
                       returnCandidate?.id === reservation.id
                     );
                     return (
@@ -301,7 +298,7 @@ export default function AdminDashboard({
                               </button>
                             </>
                           )}
-                          {reservation.status !== "CONFIRMED" && reservation.status !== "IN_USE" && "—"}
+                          {!activeLoanPrimary && reservation.status !== "CONFIRMED" && reservation.status !== "IN_USE" && "—"}
                         </td>
                       </tr>
                     );

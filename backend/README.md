@@ -117,7 +117,7 @@ Errores comunes: `401 AUTHENTICATION_REQUIRED` si falta el token, `401 INVALID_T
 
 - **Permiso:** administrador.
 - **Parámetros/body:** ninguno.
-- **200:** `{ "reservations": [reservation con studentEmail, firstName, lastName y course, ...] }`.
+- **200:** `{ "reservations": [reservation con studentEmail, firstName, lastName, course y loanStatus, ...] }`. `loanStatus` es `"ACTIVE"` o `"CLOSED"` según `loans.status` cuando la reserva tiene `loanId`; es `null` exactamente cuando `loanId` es `null`.
 - **403:** `FORBIDDEN`.
 
 ### `GET /api/admin/students`

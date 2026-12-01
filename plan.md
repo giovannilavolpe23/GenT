@@ -13,7 +13,7 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 - Continuidad entre tickets: implementada y revisada independientemente. Se corrigió el caso de devolución durante el polling con un ticket continuo ya iniciado pero aún `CONFIRMED`; pruebas unitarias, typecheck e integración PostgreSQL pasaron.
 - Sanciones y compensaciones: implementación y revisión independiente completadas junto con la etapa 7. Ciclos, ajustes auditables, pluses y compensaciones verificados; las pruebas finales pasaron.
 - Interfaz mínima de autenticación: implementada y probada desde navegador contra PostgreSQL. JWT en `sessionStorage`, API directa y CORS local desde `http://localhost:5173`.
-- Frontend de gestión (etapa 9): implementados los flujos de estudiante y administrador contra la API. Typecheck/build y navegación de lectura por ambos roles pasaron; revisión independiente y pruebas con respuestas simuladas cubrieron devolución de tickets continuos y edición de suspensiones. Las operaciones de escritura quedan para pruebas end-to-end con datos descartables, sin alterar registros reales.
+- Frontend de gestión (etapa 9): implementados los flujos de estudiante y administrador contra la API. `GET /api/admin/reservations` expone `loanStatus` para distinguir préstamos activos/cerrados; el frontend solo ofrece devolución para préstamos activos, incluso si su ticket está `COMPLETED`. Typecheck/build, navegación de lectura y pruebas focalizadas pasaron. Las operaciones de escritura end-to-end quedan para etapa 10 con datos descartables.
 - Reglas disciplinarias, vencimientos automáticos y plus: confirmados.
 - Diseño técnico y política de contraseña: aprobados.
 
@@ -27,7 +27,7 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 6. **Implementar backend de inventario y reservas** — implementación completada; 32 pruebas unitarias/HTTP, typecheck y 4 pruebas PostgreSQL pasaron. Revisión independiente sin defectos funcionales confirmados; quedaron observaciones de cobertura y de ausencia de diff Git histórico registradas en la verificación.
 7. **Completar continuidad entre tickets** — implementación, pruebas y revisión independiente completadas. Se corrigió y cubrió el caso de devolución durante el polling cuando el ticket continuo ya comenzó pero sigue `CONFIRMED`.
 8. **Implementar sanciones y compensaciones** — implementación, pruebas y revisión independiente completadas. Cuenta faltas activas en ciclos de tres, recalcula suspensiones al cambiar faltas, permite ajustes administrativos auditables y conserva/activa/consume pluses según las reglas aprobadas.
-9. **Completar frontend e integración** — implementación realizada en React/Vite contra los contratos REST, separada por rol y sin trasladar reglas autoritativas al cliente; typecheck, build y lectura en navegador verificados.
+9. **Completar frontend e integración** — implementación realizada en React/Vite contra los contratos REST, separada por rol y sin trasladar reglas autoritativas al cliente; incluye el estado de préstamo en reservas administrativas para no ofrecer devoluciones de préstamos cerrados. Typecheck, build y lectura en navegador verificados.
 10. **Probar y revisar** — pendiente: ejecutar operaciones de escritura end-to-end con datos de prueba descartables y cerrar cualquier observación antes de dar el sistema por terminado.
 
 Las etapas de implementación no comienzan hasta aprobar sus requisitos y contratos dependientes.
@@ -205,4 +205,4 @@ Recursos REST de alto nivel: sesión/usuarios y perfil propio; reservas propias 
 - Etapa 6: backend y contrato operativo documentados en `backend/README.md`; pruebas unitarias/HTTP e integración PostgreSQL verificadas. No se modificaron `idea.md` ni el frontend en esta etapa.
 - Etapa 7: reglas aclaradas en `idea.md`, secuencia actualizada aquí y contrato de continuidad en `backend/README.md`; revisión independiente completada y caso de devolución durante polling corregido y cubierto.
 - Etapa 8: implementación y contratos documentados en `backend/README.md`; se aclaró en `idea.md` que el plus se consume solo si la devolución supera el fin reservado. No se modificó el frontend.
-- Etapa 9: flujos de estudiante y administrador documentados en `frontend/README.md`; typecheck/build y lectura en navegador verificados. No se probaron escrituras contra registros reales.
+- Etapa 9: flujos de estudiante y administrador documentados en `frontend/README.md`; se añadió `loanStatus` al contrato de reservas administrativas y se ocultó la acción de devolución cuando está cerrado. Typecheck/build, lecturas en navegador y pruebas focalizadas verificadas; no se probaron escrituras contra registros reales.

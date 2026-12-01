@@ -21,6 +21,7 @@ export interface AdminReservation extends Reservation {
   firstName: string | null;
   lastName: string | null;
   course: string | null;
+  loanStatus: "ACTIVE" | "CLOSED" | null;
 }
 
 export interface AdminStudent {

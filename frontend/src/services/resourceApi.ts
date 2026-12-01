@@ -6,6 +6,7 @@ export type ReservationStatus =
   | "COMPLETED"
   | "CANCELLED"
   | "EXPIRED";
+export type LoanStatus = "ACTIVE" | "CLOSED";
 export type FaultType = "NO_SHOW" | "LATE_CANCELLATION" | "LATE_RETURN";
 export type NotebookStatus = "AVAILABLE" | "OUT_OF_SERVICE";
 
@@ -34,6 +35,7 @@ export interface AdminReservation extends Reservation {
   firstName: string | null;
   lastName: string | null;
   course: string | null;
+  loanStatus: LoanStatus | null;
 }
 
 export interface Fault {
