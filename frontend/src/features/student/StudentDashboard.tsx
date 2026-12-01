@@ -15,6 +15,7 @@ import {
 import { dateTimeLocalToIso, formatDateTime } from "../../utils/dateTime";
 import Dropdown from "../../components/Dropdown";
 import Modal from "../../components/Modal";
+import StatusBadge, { type StatusTone } from "../../components/StatusBadge";
 import Toast, { type ToastMessage } from "../../components/Toast";
 
 interface StudentDashboardProps {
@@ -32,6 +33,13 @@ function statusLabel(status: Reservation["status"]): string {
     EXPIRED: "Vencida"
   };
   return labels[status];
+}
+
+function statusTone(status: Reservation["status"]): StatusTone {
+  if (status === "CONFIRMED") return "success";
+  if (status === "IN_USE") return "warning";
+  if (status === "CANCELLED" || status === "EXPIRED") return "danger";
+  return "neutral";
 }
 
 export default function StudentDashboard({
@@ -54,6 +62,10 @@ export default function StudentDashboard({
   const [profileOpen, setProfileOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<Reservation | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const suspensionActive = Boolean(
+    discipline?.suspendedUntil && new Date(discipline.suspendedUntil) > new Date()
+  );
+  const activeFaultCount = discipline?.faults.filter((fault) => fault.active).length ?? 0;
 
   function showToast(kind: ToastMessage["kind"], message: string) {
     setToast({ id: Date.now(), kind, message });
@@ -208,9 +220,11 @@ export default function StudentDashboard({
             <div className="section-heading">
               <h2 id="student-reservation-create-title">Reservar notebook</h2>
               {profile ? (
-                <span className="status-neutral">{profile.firstName} {profile.lastName}</span>
+                <span className="profile-summary">{profile.firstName} {profile.lastName}</span>
               ) : (
-                <span className="status-neutral">{error ? "No pudimos consultar tu perfil" : "Perfil pendiente"}</span>
+                <StatusBadge tone={error ? "danger" : "warning"}>
+                  {error ? "No pudimos consultar tu perfil" : "Perfil pendiente"}
+                </StatusBadge>
               )}
             </div>
             {!profile && <p className="message message-info">Primero completá y guardá tu perfil.</p>}
@@ -257,7 +271,10 @@ export default function StudentDashboard({
               </button>
             </div>
             {reservations.length === 0 ? (
-              <p>Todavía no tenés reservas.</p>
+              <div className="empty-state">
+                <span className="empty-check" aria-hidden="true">✓</span>
+                <p>Todavía no tenés reservas.</p>
+              </div>
             ) : (
               <div className="table-scroll">
                 <table>
@@ -267,21 +284,27 @@ export default function StudentDashboard({
                   <tbody>
                     {reservations.map((reservation) => (
                       <tr key={reservation.id}>
-                        <td>{formatDateTime(reservation.startAt)}</td>
-                        <td>{formatDateTime(reservation.endAt)}</td>
-                        <td>{reservation.notebookNumber}</td>
+                        <td className="tabular-data">{formatDateTime(reservation.startAt)}</td>
+                        <td className="tabular-data">{formatDateTime(reservation.endAt)}</td>
+                        <td className="tabular-data">{reservation.notebookNumber}</td>
                         <td>
-                          {statusLabel(reservation.status)}
+                          <StatusBadge tone={statusTone(reservation.status)}>
+                            {statusLabel(reservation.status)}
+                          </StatusBadge>
                           {reservation.reason && <small className="table-note">{reservation.reason}</small>}
                         </td>
-                        <td>{reservation.plusAvailable ? "10 min extra disponibles" : "—"}</td>
+                        <td>
+                          <StatusBadge tone={reservation.plusAvailable ? "success" : "neutral"}>
+                            {reservation.plusAvailable ? "10 min extra" : "Sin compensación"}
+                          </StatusBadge>
+                        </td>
                         <td>
                           {reservation.status === "CONFIRMED" ? (
                             <button
                               type="button"
                               className="button-secondary"
                               disabled={busy}
-                                              onClick={() => setCancelTarget(reservation)}
+                              onClick={() => setCancelTarget(reservation)}
                             >
                               Cancelar
                             </button>
@@ -299,25 +322,42 @@ export default function StudentDashboard({
             <h2 id="student-discipline-title">Mis faltas y suspensiones</h2>
             {discipline ? (
               <>
-                {discipline.suspendedUntil && new Date(discipline.suspendedUntil) > new Date() ? (
-                  <p className="message message-info">Suspensión vigente hasta {formatDateTime(discipline.suspendedUntil)}.</p>
-                ) : (
-                  <p>No tenés una suspensión vigente.</p>
-                )}
-                <p>
-                  {discipline.plusPending
-                    ? "Tenés 10 minutos extra disponibles."
-                    : "No tenés tiempo extra pendiente."}
-                </p>
-                {!discipline.faults.length ? (
-                  <p>No hay faltas registradas.</p>
-                ) : (
+                <div className="discipline-summary">
+                  <div className="discipline-metric">
+                    <span className="discipline-metric-label">Suspensión</span>
+                    <StatusBadge tone={suspensionActive ? "danger" : "success"}>
+                      {suspensionActive ? "Vigente" : "Sin suspensión"}
+                    </StatusBadge>
+                    {suspensionActive && discipline.suspendedUntil && (
+                      <small className="discipline-metric-detail">
+                        Hasta {formatDateTime(discipline.suspendedUntil)}
+                      </small>
+                    )}
+                  </div>
+                  <div className="discipline-metric">
+                    <span className="discipline-metric-label">Compensación</span>
+                    <StatusBadge tone={discipline.plusPending ? "success" : "neutral"}>
+                      {discipline.plusPending ? "10 min disponibles" : "Sin compensación"}
+                    </StatusBadge>
+                  </div>
+                  <div className="discipline-metric">
+                    <span className="discipline-metric-label">Faltas activas</span>
+                    <StatusBadge tone={activeFaultCount ? "danger" : "success"}>
+                      {activeFaultCount
+                        ? `${activeFaultCount} ${activeFaultCount === 1 ? "falta activa" : "faltas activas"}`
+                        : "Sin faltas"}
+                    </StatusBadge>
+                  </div>
+                </div>
+                {discipline.faults.length > 0 && (
                   <ul className="fault-list">
                     {discipline.faults.map((fault) => (
                       <li key={fault.id}>
                         <span>{fault.type === "NO_SHOW" ? "No retiró" : fault.type === "LATE_CANCELLATION" ? "Cancelación tardía" : "Devolución tardía"}</span>
-                        <span>{formatDateTime(fault.occurredAt)}</span>
-                        <span>{fault.active ? "Activa" : "Retirada"}</span>
+                        <span className="tabular-data">{formatDateTime(fault.occurredAt)}</span>
+                        <StatusBadge tone={fault.active ? "danger" : "neutral"}>
+                          {fault.active ? "Activa" : "Retirada"}
+                        </StatusBadge>
                       </li>
                     ))}
                   </ul>

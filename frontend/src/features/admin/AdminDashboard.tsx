@@ -19,6 +19,7 @@ import {
 } from "../../services/resourceApi";
 import { dateTimeLocalToIso, formatDateTime, toDateTimeLocal } from "../../utils/dateTime";
 import Dropdown from "../../components/Dropdown";
+import StatusBadge, { type StatusTone } from "../../components/StatusBadge";
 import Toast, { type ToastMessage } from "../../components/Toast";
 
 interface AdminDashboardProps {
@@ -37,6 +38,13 @@ function statusLabel(status: AdminReservation["status"]): string {
     EXPIRED: "Vencida"
   };
   return labels[status];
+}
+
+function statusTone(status: AdminReservation["status"]): StatusTone {
+  if (status === "CONFIRMED") return "success";
+  if (status === "IN_USE") return "warning";
+  if (status === "CANCELLED" || status === "EXPIRED") return "danger";
+  return "neutral";
 }
 
 type ShiftName = "morning" | "afternoon" | "night";
@@ -352,7 +360,12 @@ export default function AdminDashboard({
                                 disabled={busy || (!((reservation.status === "CONFIRMED" && !reservation.loanId) || activeLoanPrimary))}
                               >
                                 <strong>{name}</strong>
-                                <span>NB {String(reservation.notebookNumber).padStart(2, "0")} · {statusLabel(reservation.status)}</span>
+                                <span className="reservation-meta">
+                                  <span className="tabular-data">NB {String(reservation.notebookNumber).padStart(2, "0")}</span>
+                                  <StatusBadge tone={statusTone(reservation.status)}>
+                                    {statusLabel(reservation.status)}
+                                  </StatusBadge>
+                                </span>
                               </button>
                               {reservation.status === "CONFIRMED" && reservation.plusAvailable && (
                                 <label className="inline-check compact-check">
@@ -435,7 +448,7 @@ export default function AdminDashboard({
             </div>
           )}
           {studentSearchCompleted && students.length === 0 && !busy && (
-            <p>No se encontraron estudiantes con esos filtros.</p>
+            <p className="empty-state">No se encontraron estudiantes con esos filtros.</p>
           )}
           {selectedStudent && (
             <section className="nested-panel" aria-labelledby="student-discipline-admin-title">
@@ -478,7 +491,9 @@ export default function AdminDashboard({
                   className={notebook.status === "OUT_OF_SERVICE" ? "notebook-card notebook-out" : "notebook-card"}
                 >
                   <strong>Notebook {notebook.number}</strong>
-                  <span>{notebook.status === "AVAILABLE" ? "Disponible" : "Fuera de servicio"}</span>
+                  <StatusBadge tone={notebook.status === "AVAILABLE" ? "success" : "danger"}>
+                    {notebook.status === "AVAILABLE" ? "Disponible" : "Fuera de servicio"}
+                  </StatusBadge>
                   {notebook.status === "OUT_OF_SERVICE" && (
                     <button type="button" className="button-secondary" onClick={() => void handleRestoreNotebook(notebook)} disabled={busy}>
                       Rehabilitar
@@ -516,6 +531,9 @@ function DisciplineEditor({
   );
   const [suspensionReason, setSuspensionReason] = useState("");
   const [savingSuspension, setSavingSuspension] = useState(false);
+  const suspensionActive = Boolean(
+    discipline.suspendedUntil && new Date(discipline.suspendedUntil) > new Date()
+  );
 
   useEffect(() => {
     setSuspendedUntil(
@@ -547,15 +565,23 @@ function DisciplineEditor({
 
   return (
     <>
-      <p>
-        {discipline.plusPending
-          ? "El estudiante tiene 10 minutos extra disponibles."
-          : "El estudiante no tiene tiempo extra pendiente."}
-      </p>
-      <p>
-        Suspensión vigente:{" "}
-        {discipline.suspendedUntil ? formatDateTime(discipline.suspendedUntil) : "Ninguna"}
-      </p>
+      <div className="discipline-admin-summary">
+        <div>
+          <strong>Compensación</strong>
+          <StatusBadge tone={discipline.plusPending ? "success" : "neutral"}>
+            {discipline.plusPending ? "10 min disponibles" : "Sin compensación"}
+          </StatusBadge>
+        </div>
+        <div>
+          <strong>Suspensión</strong>
+          <StatusBadge tone={suspensionActive ? "danger" : "success"}>
+            {suspensionActive ? "Vigente" : "Sin suspensión"}
+          </StatusBadge>
+          {suspensionActive && (
+            <small>{formatDateTime(discipline.suspendedUntil!)}</small>
+          )}
+        </div>
+      </div>
       <form className="form-grid" onSubmit={handleSuspension}>
         <label>
           Ajustar suspensión hasta
@@ -576,7 +602,7 @@ function DisciplineEditor({
       </form>
 
       <h4>Faltas</h4>
-      {discipline.faults.length === 0 ? <p>No hay faltas registradas.</p> : (
+      {discipline.faults.length === 0 ? <p className="empty-state">No hay faltas registradas.</p> : (
         <div className="fault-edit-list">
           {discipline.faults.map((fault) => (
             <FaultEditor
@@ -593,14 +619,14 @@ function DisciplineEditor({
       )}
 
       <h4>Historial administrativo</h4>
-      {discipline.audit.length === 0 ? <p>No hay cambios administrativos.</p> : (
+      {discipline.audit.length === 0 ? <p className="empty-state">No hay cambios administrativos.</p> : (
         <div className="table-scroll">
           <table>
             <thead><tr><th>Fecha</th><th>Operación</th><th>Entidad</th><th>Motivo</th></tr></thead>
             <tbody>
               {discipline.audit.map((entry) => (
                 <tr key={entry.id}>
-                  <td>{formatDateTime(entry.createdAt)}</td>
+                  <td className="tabular-data">{formatDateTime(entry.createdAt)}</td>
                   <td>{entry.operation}</td>
                   <td>{entry.entityType}</td>
                   <td>{entry.reason ?? "—"}</td>
