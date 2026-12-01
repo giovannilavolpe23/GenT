@@ -9,7 +9,7 @@ import { createResourceController } from "./controllers/resourceController.js";
 import { COURSES } from "./domain/entities/resources.js";
 
 const FRONTEND_ORIGIN = "http://localhost:5173";
-const CORS_ALLOWED_METHODS = ["GET", "POST", "PUT", "OPTIONS"];
+const CORS_ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "OPTIONS"];
 const CORS_ALLOWED_HEADERS = ["content-type", "authorization"];
 
 export function createApp(
@@ -95,6 +95,12 @@ export function createApp(
       requireRoles("STUDENT"),
       resourceController.ownReservations
     );
+    app.get(
+      "/api/discipline/me",
+      authenticated,
+      requireRoles("STUDENT"),
+      resourceController.ownDiscipline
+    );
     app.post(
       "/api/reservations/:reservationId/cancel",
       authenticated,
@@ -112,6 +118,24 @@ export function createApp(
       authenticated,
       requireRoles("ADMIN"),
       resourceController.adminStudents
+    );
+    app.get(
+      "/api/admin/students/:studentId/discipline",
+      authenticated,
+      requireRoles("ADMIN"),
+      resourceController.adminDiscipline
+    );
+    app.put(
+      "/api/admin/students/:studentId/suspension",
+      authenticated,
+      requireRoles("ADMIN"),
+      resourceController.adjustSuspension
+    );
+    app.patch(
+      "/api/admin/faults/:faultId",
+      authenticated,
+      requireRoles("ADMIN"),
+      resourceController.updateFault
     );
     app.get(
       "/api/admin/notebooks",

@@ -4,15 +4,26 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import type { Reservation, StudentProfile, Notebook } from "../src/domain/entities/resources.js";
 import type {
+  AdminStudentDiscipline,
   AdminReservation,
   AdminStudent,
   CancelResult,
   DeliveryResult,
+  FaultCorrection,
   ResourceRepository,
   ReturnResult
 } from "../src/repositories/resourceRepository.js";
+import type { StudentDiscipline } from "../src/domain/entities/resources.js";
 import { AppError } from "../src/domain/errors/appError.js";
-import { validateProfile, validateReservationInput, isNoShowDue, lateCancellationIsFault, lateReturnIsFault } from "../src/domain/policies/reservationPolicy.js";
+import {
+  validateProfile,
+  validateReservationInput,
+  isNoShowDue,
+  lateCancellationIsFault,
+  lateReturnIsFault,
+  isConsecutiveTurnTransition
+} from "../src/domain/policies/reservationPolicy.js";
+import { calculateSuspensionEnd } from "../src/domain/policies/disciplinePolicy.js";
 import { COURSES } from "../src/domain/entities/resources.js";
 import { createApp } from "../src/app.js";
 import { JwtTokenService } from "../src/auth/jwt.js";
@@ -121,6 +132,31 @@ class MemoryResources implements ResourceRepository {
     throw new Error("not used");
   }
 
+  async getOwnDiscipline(studentId: string): Promise<StudentDiscipline> {
+    return { studentId, faults: [], suspendedUntil: null, plusPending: false };
+  }
+
+  async getAdminDiscipline(studentId: string): Promise<AdminStudentDiscipline | null> {
+    return {
+      studentId,
+      faults: [],
+      suspendedUntil: null,
+      plusPending: false,
+      audit: []
+    };
+  }
+
+  async updateFault(
+    _faultId: string,
+    _correction: FaultCorrection,
+    _adminId: string,
+    _reason: string | null
+  ): Promise<string> {
+    return STUDENT_ID;
+  }
+
+  async adjustSuspension(): Promise<void> {}
+
   async restoreNotebook(number: number): Promise<Notebook> {
     return { number, status: "AVAILABLE" };
   }
@@ -221,6 +257,60 @@ describe("catálogo, perfil y políticas temporales", () => {
     assert.equal(lateCancellationIsFault(start, new Date(start.getTime() - 10 * 60_000 + 1)), true);
     assert.equal(lateReturnIsFault(end30, new Date(end30.getTime() + 5 * 60_000)), false);
     assert.equal(lateReturnIsFault(end30, new Date(end30.getTime() + 5 * 60_000 + 1)), true);
+    assert.equal(lateReturnIsFault(end30, new Date(end30.getTime() + 15 * 60_000), true), false);
+    assert.equal(lateReturnIsFault(end30, new Date(end30.getTime() + 15 * 60_000 + 1), true), true);
+  });
+
+  it("calcula ciclos de tres faltas con suspensiones solapadas y reinicio", () => {
+    const first = new Date("2026-01-01T00:00:00Z");
+    const second = new Date("2026-01-02T00:00:00Z");
+    const third = new Date("2026-01-03T00:00:00Z");
+    assert.equal(
+      calculateSuspensionEnd([
+        { occurredAt: third },
+        { occurredAt: first },
+        { occurredAt: second }
+      ])?.toISOString(),
+      "2026-01-24T00:00:00.000Z"
+    );
+    assert.equal(
+      calculateSuspensionEnd([
+        { occurredAt: first },
+        { occurredAt: second },
+        { occurredAt: third },
+        { occurredAt: new Date("2026-01-25T00:00:00Z") }
+      ])?.toISOString(),
+      "2026-02-01T00:00:00.000Z"
+    );
+    assert.equal(calculateSuspensionEnd([]), null);
+  });
+
+  it("reconoce solo continuidad exacta entre turnos consecutivos del mismo día", () => {
+    const morning = {
+      startAt: new Date("2026-11-30T09:45:00Z"),
+      endAt: new Date("2026-11-30T15:45:00Z")
+    };
+    const midday = {
+      startAt: new Date("2026-11-30T16:00:00Z"),
+      endAt: new Date("2026-11-30T18:00:00Z")
+    };
+    assert.equal(isConsecutiveTurnTransition(morning, midday), true);
+
+    const night = {
+      startAt: new Date("2026-12-01T21:00:00Z"),
+      endAt: new Date("2026-12-02T02:00:00Z")
+    };
+    const nextMorning = {
+      startAt: new Date("2026-12-02T10:45:00Z"),
+      endAt: new Date("2026-12-02T11:00:00Z")
+    };
+    assert.equal(isConsecutiveTurnTransition(night, nextMorning), false);
+
+    const gapSecond = {
+      startAt: new Date("2026-11-30T16:15:00Z"),
+      endAt: new Date("2026-11-30T18:15:00Z")
+    };
+    assert.equal(isConsecutiveTurnTransition(morning, gapSecond), false);
   });
 });
 
@@ -259,7 +349,8 @@ describe("contrato HTTP de perfil y acceso a recursos", () => {
       status: "CONFIRMED",
       reason: null,
       loanId: null,
-      createdAt: new Date("2026-01-01T00:00:00Z")
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      plusAvailable: false
     });
     memoryResources.students.push(
       {
@@ -407,5 +498,73 @@ describe("contrato HTTP de perfil y acceso a recursos", () => {
     const missingFilter = await send("/api/admin/students", adminToken);
     assert.equal(missingFilter.status, 400);
     assert.equal((await missingFilter.json() as { error: { code: string } }).error.code, "INVALID_REQUEST");
+  });
+
+  it("limita el estado disciplinario propio y las operaciones disciplinarias al administrador", async () => {
+    const own = await send("/api/discipline/me", studentToken);
+    assert.equal(own.status, 200);
+    assert.equal(
+      (await own.json() as { discipline: StudentDiscipline }).discipline.studentId,
+      STUDENT_ID
+    );
+
+    const otherStudent = await send(
+      `/api/admin/students/${STUDENT_ID}/discipline`,
+      otherToken
+    );
+    assert.equal(otherStudent.status, 403);
+    const adminView = await send(
+      `/api/admin/students/${STUDENT_ID}/discipline`,
+      adminToken
+    );
+    assert.equal(adminView.status, 200);
+    assert.equal(
+      (await adminView.json() as { discipline: AdminStudentDiscipline }).discipline.audit.length,
+      0
+    );
+
+    const invalidFaultUpdate = await send("/api/admin/faults/00000000-0000-4000-8000-000000000301", adminToken, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ active: "false" })
+    });
+    assert.equal(invalidFaultUpdate.status, 400);
+    const forbiddenFaultUpdate = await send(
+      "/api/admin/faults/00000000-0000-4000-8000-000000000301",
+      studentToken,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ active: false })
+      }
+    );
+    assert.equal(forbiddenFaultUpdate.status, 403);
+
+    const invalidAdjustment = await send(
+      `/api/admin/students/${STUDENT_ID}/suspension`,
+      adminToken,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ suspendedUntil: "tomorrow" })
+      }
+    );
+    assert.equal(invalidAdjustment.status, 400);
+    const impossibleDate = await send("/api/admin/faults/00000000-0000-4000-8000-000000000301", adminToken, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ occurredAt: "2026-02-30T12:00:00Z" })
+    });
+    assert.equal(impossibleDate.status, 400);
+    const invalidPlus = await send(
+      `/api/admin/reservations/${RESERVATION_ID}/delivery`,
+      adminToken,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ activatePlus: "true" })
+      }
+    );
+    assert.equal(invalidPlus.status, 400);
   });
 });

@@ -32,6 +32,37 @@ function invalid(code: string, message: string): never {
   throw new AppError(400, code, message);
 }
 
+export interface LocalShiftBounds {
+  startMinute: number;
+  endMinute: number;
+}
+
+export function getLocalShiftBounds(value: Date): LocalShiftBounds | null {
+  const parts = localParts(value);
+  const minute = parts.minuteOfDay;
+  const shifts: LocalShiftBounds[] = [
+    { startMinute: 7 * 60 + 45, endMinute: 12 * 60 + 45 },
+    { startMinute: 13 * 60, endMinute: 18 * 60 },
+    { startMinute: 18 * 60, endMinute: 23 * 60 }
+  ];
+  return shifts.find((shift) => minute >= shift.startMinute && minute <= shift.endMinute) ?? null;
+}
+
+export function isConsecutiveTurnTransition(first: { startAt: Date; endAt: Date }, second: { startAt: Date; endAt: Date }): boolean {
+  const firstEnd = localParts(first.endAt);
+  const secondStart = localParts(second.startAt);
+  if (firstEnd.date !== secondStart.date) return false;
+
+  const consecutiveBoundaries = [
+    [7 * 60 + 45, 12 * 60 + 45, 13 * 60, 18 * 60],
+    [13 * 60, 18 * 60, 18 * 60, 23 * 60]
+  ];
+  return consecutiveBoundaries.some(([, morningEnd, nextStart]) =>
+    firstEnd.minuteOfDay === morningEnd &&
+    secondStart.minuteOfDay === nextStart
+  );
+}
+
 export function validateProfile(firstName: unknown, lastName: unknown, course: unknown): {
   firstName: string;
   lastName: string;
@@ -163,6 +194,7 @@ export function lateCancellationIsFault(startAt: Date, now: Date): boolean {
   return now.getTime() > startAt.getTime() - 10 * 60 * 1000;
 }
 
-export function lateReturnIsFault(endAt: Date, returnedAt: Date): boolean {
-  return returnedAt.getTime() > endAt.getTime() + 5 * 60 * 1000;
+export function lateReturnIsFault(endAt: Date, returnedAt: Date, plusActivated = false): boolean {
+  const graceMinutes = plusActivated ? 15 : 5;
+  return returnedAt.getTime() > endAt.getTime() + graceMinutes * 60 * 1000;
 }

@@ -24,6 +24,7 @@ export interface Reservation {
   reason: string | null;
   loanId: string | null;
   createdAt: Date;
+  plusAvailable: boolean;
 }
 
 export interface Loan {
@@ -34,6 +35,39 @@ export interface Loan {
   status: "ACTIVE" | "CLOSED";
   deliveredAt: Date;
   returnedAt: Date | null;
+  plusActivated: boolean;
+}
+
+export interface Fault {
+  id: string;
+  studentId: string;
+  reservationId: string;
+  type: FaultType;
+  occurredAt: Date;
+  active: boolean;
+}
+
+export interface AdministrativeAudit {
+  id: string;
+  actorId: string | null;
+  operation: string;
+  entityType: "FAULT" | "SUSPENSION";
+  entityId: string;
+  beforeValue: Record<string, unknown> | null;
+  afterValue: Record<string, unknown> | null;
+  reason: string | null;
+  createdAt: Date;
+}
+
+export interface StudentDiscipline {
+  studentId: string;
+  faults: Fault[];
+  suspendedUntil: Date | null;
+  plusPending: boolean;
+}
+
+export interface AdminStudentDiscipline extends StudentDiscipline {
+  audit: AdministrativeAudit[];
 }
 
 export interface Notebook {

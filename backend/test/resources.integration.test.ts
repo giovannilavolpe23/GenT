@@ -58,12 +58,17 @@ describe("integración PostgreSQL aislada para recursos y locks", { skip: !isLoc
       resolve(process.cwd(), "src/persistence/migrations/1733000000004_audit-profile-actor.sql"),
       "utf8"
     );
+    const disciplineSql = await readFile(
+      resolve(process.cwd(), "src/persistence/migrations/1733000000005_add-discipline-support.sql"),
+      "utf8"
+    );
     await testPool.query(usersSql.split("-- Down Migration")[0].replace("-- Up Migration", ""));
     await testPool.query(resourcesSql.split("-- Down Migration")[0].replace("-- Up Migration", ""));
     await testPool.query(loanStatusSql.split("-- Down Migration")[0].replace("-- Up Migration", ""));
     await testPool.query(loanStateConstraintSql.split("-- Down Migration")[0].replace("-- Up Migration", ""));
     await testPool.query(actorAuditSql.split("-- Down Migration")[0].replace("-- Up Migration", ""));
     await testPool.query(profileAuditSql.split("-- Down Migration")[0].replace("-- Up Migration", ""));
+    await testPool.query(disciplineSql.split("-- Down Migration")[0].replace("-- Up Migration", ""));
     repository = new PgResourceRepository(testPool);
     adminUserId = randomUUID();
     await testPool.query(
@@ -184,6 +189,507 @@ describe("integración PostgreSQL aislada para recursos y locks", { skip: !isLoc
         "code" in error &&
         error.code === "ACTIVE_RESERVATION_LIMIT"
     );
+  });
+
+  it("completa continuidad independiente del orden y nunca reabre ni vence un ticket continuo", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Continuity', '1°1')",
+      [studentId]
+    );
+
+    const firstStart = new Date("2027-02-01T12:30:00-03:00");
+    const firstEnd = new Date("2027-02-01T12:45:00-03:00");
+    const secondStart = new Date("2027-02-01T13:00:00-03:00");
+    const secondEnd = new Date("2027-02-01T13:15:00-03:00");
+
+    const secondCreatedFirst = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: secondStart,
+      endAt: secondEnd
+    });
+    const firstCreatedSecond = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: firstStart,
+      endAt: firstEnd
+    });
+    assert.equal(secondCreatedFirst.notebookNumber, firstCreatedSecond.notebookNumber);
+
+    const delivery = await repository.deliverReservation(firstCreatedSecond.id, adminUserId);
+    assert.equal(delivery.kind, "DELIVERED");
+    if (delivery.kind !== "DELIVERED") return;
+
+    const linked = await testPool.query<{ id: string; loan_id: string | null }>(
+      "SELECT id, loan_id FROM reservations WHERE id = ANY($1)",
+      [[firstCreatedSecond.id, secondCreatedFirst.id]]
+    );
+    assert.equal(linked.rows.length, 2);
+    assert.ok(
+      linked.rows.every((row) => row.loan_id === delivery.loan.id),
+      `continuidad esperada: ${JSON.stringify(linked.rows)}`
+    );
+
+    const conflictingStudentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [conflictingStudentId, `${conflictingStudentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Conflict', '1°1')",
+      [conflictingStudentId]
+    );
+    await testPool.query(
+      "UPDATE notebooks SET status = 'OUT_OF_SERVICE' WHERE number <> $1",
+      [secondCreatedFirst.notebookNumber]
+    );
+    await assert.rejects(
+      repository.createReservation({
+        id: randomUUID(),
+        studentId: conflictingStudentId,
+        startAt: secondStart,
+        endAt: secondEnd
+      }),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "NO_NOTEBOOK_AVAILABLE"
+    );
+    const existingAfterConflict = await testPool.query<{ loan_id: string | null; notebook_number: number }>(
+      "SELECT loan_id, notebook_number FROM reservations WHERE id = $1",
+      [firstCreatedSecond.id]
+    );
+    assert.equal(existingAfterConflict.rows[0].loan_id, delivery.loan.id);
+    await testPool.query(
+      "UPDATE notebooks SET status = 'AVAILABLE' WHERE number <> $1",
+      [secondCreatedFirst.notebookNumber]
+    );
+
+    await testPool.query(
+      `UPDATE reservations
+       SET start_at = clock_timestamp() - interval '60 minutes',
+           end_at = clock_timestamp() - interval '45 minutes'
+       WHERE id = $1`,
+      [secondCreatedFirst.id]
+    );
+    await repository.expireDueReservations();
+    const notExpired = await testPool.query<{ status: string }>(
+      "SELECT status FROM reservations WHERE id = $1",
+      [secondCreatedFirst.id]
+    );
+    assert.equal(notExpired.rows[0].status, "COMPLETED");
+
+    const returned = await repository.returnLoan(delivery.loan.id, false, adminUserId);
+    assert.equal(returned.loan.status, "CLOSED");
+    const linkedAfterReturn = await testPool.query<{ status: string; loan_id: string | null }>(
+      "SELECT status, loan_id FROM reservations WHERE id = ANY($1)",
+      [[firstCreatedSecond.id, secondCreatedFirst.id]]
+    );
+    assert.ok(linkedAfterReturn.rows.every((row) => row.status === "COMPLETED"));
+
+    const independentStart = new Date("2027-02-02T12:30:00-03:00");
+    const independentEnd = new Date("2027-02-02T12:45:00-03:00");
+    const independentNextStart = new Date("2027-02-02T13:00:00-03:00");
+    const independentNextEnd = new Date("2027-02-02T13:15:00-03:00");
+    await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: independentStart,
+      endAt: independentEnd
+    });
+    const independentNext = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: independentNextStart,
+      endAt: independentNextEnd
+    });
+    assert.equal(independentNext.loanId, null);
+
+    const nightStudentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [nightStudentId, `${nightStudentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Night', '1°1')",
+      [nightStudentId]
+    );
+    const nightFirst = await repository.createReservation({
+      id: randomUUID(),
+      studentId: nightStudentId,
+      startAt: new Date("2027-02-03T22:00:00-03:00"),
+      endAt: new Date("2027-02-03T22:15:00-03:00")
+    });
+    const morningAfterNight = await repository.createReservation({
+      id: randomUUID(),
+      studentId: nightStudentId,
+      startAt: new Date("2027-02-04T07:45:00-03:00"),
+      endAt: new Date("2027-02-04T08:00:00-03:00")
+    });
+    assert.equal(nightFirst.loanId, null);
+    assert.equal(morningAfterNight.loanId, null);
+  });
+
+  it("job completa tickets enlazados sin cerrar el Loan y permite su devolución", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'CompletedLoan', '1°1')",
+      [studentId]
+    );
+
+    const first = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-04-05T12:30:00-03:00"),
+      endAt: new Date("2027-04-05T12:45:00-03:00")
+    });
+    const next = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-04-05T13:00:00-03:00"),
+      endAt: new Date("2027-04-05T13:15:00-03:00")
+    });
+
+    const delivery = await repository.deliverReservation(first.id, adminUserId);
+    assert.equal(delivery.kind, "DELIVERED");
+    if (delivery.kind !== "DELIVERED") return;
+    assert.equal(next.loanId, null);
+    const linked = await testPool.query<{ loan_id: string | null }>(
+      "SELECT loan_id FROM reservations WHERE id = $1",
+      [next.id]
+    );
+    assert.equal(linked.rows[0].loan_id, delivery.loan.id);
+
+    await testPool.query(
+      `UPDATE reservations
+       SET status = 'CONFIRMED',
+           start_at = clock_timestamp() - interval '30 minutes',
+           end_at = clock_timestamp() - interval '15 minutes'
+       WHERE id = $1`,
+      [next.id]
+    );
+    await repository.expireDueReservations();
+
+    const completed = await testPool.query<{ status: string; loan_status: string }>(
+      `SELECT r.status, l.status AS loan_status
+       FROM reservations r JOIN loans l ON l.id = r.loan_id
+       WHERE r.id = $1`,
+      [next.id]
+    );
+    assert.equal(completed.rows[0].status, "COMPLETED");
+    assert.equal(completed.rows[0].loan_status, "ACTIVE");
+
+    await testPool.query(
+      `UPDATE reservations
+       SET status = 'COMPLETED',
+           start_at = clock_timestamp() - interval '45 minutes',
+           end_at = clock_timestamp() - interval '30 minutes'
+       WHERE id = $1`,
+      [first.id]
+    );
+    const returned = await repository.returnLoan(delivery.loan.id, false, adminUserId);
+    assert.equal(returned.loan.status, "CLOSED");
+  });
+
+  it("mantiene continuidad y no registra no-show si el ticket enlazado vence antes de procesarlo", async () => {
+    const studentId = randomUUID();
+    const yesterday = new Date();
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const reservationDate = yesterday.toISOString().slice(0, 10);
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'DelayedJob', '1°1')",
+      [studentId]
+    );
+
+    const previous = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date(`${reservationDate}T14:00:00-03:00`),
+      endAt: new Date(`${reservationDate}T18:00:00-03:00`)
+    });
+    const loanId = randomUUID();
+    await testPool.query(
+      `INSERT INTO loans (
+         id, reservation_id, student_id, notebook_number, delivered_at,
+         status, delivered_by_user_id
+       ) VALUES ($1, $2, $3, $4, $5, 'ACTIVE', $6)`,
+      [
+        loanId,
+        previous.id,
+        studentId,
+        previous.notebookNumber,
+        new Date(`${reservationDate}T14:00:00-03:00`),
+        adminUserId
+      ]
+    );
+    await testPool.query(
+      "UPDATE reservations SET loan_id = $2 WHERE id = $1",
+      [previous.id, loanId]
+    );
+
+    const next = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date(`${reservationDate}T18:00:00-03:00`),
+      endAt: new Date(`${reservationDate}T18:15:00-03:00`)
+    });
+    assert.equal(next.notebookNumber, previous.notebookNumber);
+    assert.equal(next.loanId, loanId);
+
+    await repository.expireDueReservations();
+    const result = await testPool.query<{ status: string; fault_count: number }>(
+      `SELECT r.status,
+              (SELECT count(*)::int FROM faults WHERE reservation_id = r.id) AS fault_count
+       FROM reservations r WHERE r.id = ANY($1) ORDER BY r.start_at`,
+      [[previous.id, next.id]]
+    );
+    assert.equal(result.rows.length, 2);
+    assert.ok(result.rows.every((row) => row.status === "COMPLETED"));
+    assert.ok(result.rows.every((row) => row.fault_count === 0));
+  });
+
+  it("usa el último ticket COMPLETED válido para la demora y excluye estados terminales incompatibles", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'LastCompleted', '1°1')",
+      [studentId]
+    );
+
+    const first = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-04-06T12:30:00-03:00"),
+      endAt: new Date("2027-04-06T12:45:00-03:00")
+    });
+    const last = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-04-06T13:00:00-03:00"),
+      endAt: new Date("2027-04-06T13:15:00-03:00")
+    });
+    const delivery = await repository.deliverReservation(first.id, adminUserId);
+    assert.equal(delivery.kind, "DELIVERED");
+    if (delivery.kind !== "DELIVERED") return;
+
+    await testPool.query(
+      `UPDATE reservations
+       SET status = 'COMPLETED',
+           start_at = clock_timestamp() - interval '45 minutes',
+           end_at = clock_timestamp() - interval '30 minutes'
+       WHERE id = $1`,
+      [first.id]
+    );
+    await testPool.query(
+      `UPDATE reservations
+       SET status = 'COMPLETED',
+           start_at = clock_timestamp() - interval '20 minutes',
+           end_at = clock_timestamp() - interval '6 minutes'
+       WHERE id = $1`,
+      [last.id]
+    );
+    await testPool.query(
+      `INSERT INTO reservations (
+         id, student_id, notebook_number, start_at, end_at, status, reason, loan_id
+       )
+       SELECT $1, student_id, notebook_number,
+              clock_timestamp() + interval '1 day',
+              clock_timestamp() + interval '1 day 15 minutes',
+              'CANCELLED', 'MANUAL_CANCELLATION', $2
+       FROM reservations WHERE id = $3`,
+      [randomUUID(), delivery.loan.id, first.id]
+    );
+
+    const returned = await repository.returnLoan(delivery.loan.id, false, adminUserId);
+    assert.equal(returned.loan.status, "CLOSED");
+    assert.equal(returned.faultCreated, true);
+  });
+
+  it("devuelve temprano sin dejar IN_USE cerrados ni tickets futuros ligados al Loan cerrado", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Early', '1°1')",
+      [studentId]
+    );
+
+    const first = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-03-01T12:30:00-03:00"),
+      endAt: new Date("2027-03-01T12:45:00-03:00")
+    });
+    const future = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-03-01T13:00:00-03:00"),
+      endAt: new Date("2027-03-01T13:15:00-03:00")
+    });
+
+    const delivery = await repository.deliverReservation(first.id, adminUserId);
+    assert.equal(delivery.kind, "DELIVERED");
+    if (delivery.kind !== "DELIVERED") return;
+    const linkedBeforeReturn = await testPool.query<{ loan_id: string | null }>(
+      "SELECT loan_id FROM reservations WHERE id = $1",
+      [future.id]
+    );
+    assert.equal(linkedBeforeReturn.rows[0].loan_id, delivery.loan.id);
+
+    await testPool.query(
+      `UPDATE reservations
+       SET start_at = clock_timestamp() - interval '10 minutes',
+           end_at = clock_timestamp() + interval '5 minutes'
+       WHERE id = $1`,
+      [first.id]
+    );
+
+    const returned = await repository.returnLoan(delivery.loan.id, false, adminUserId);
+    assert.equal(returned.loan.status, "CLOSED");
+    assert.equal(returned.faultCreated, false);
+
+    const after = await testPool.query<{ id: string; status: string; loan_id: string | null }>(
+      "SELECT id, status, loan_id FROM reservations WHERE id = ANY($1)",
+      [[first.id, future.id]]
+    );
+    const firstAfter = after.rows.find((row) => row.id === first.id);
+    const futureAfter = after.rows.find((row) => row.id === future.id);
+    assert.equal(firstAfter?.status, "COMPLETED");
+    assert.equal(futureAfter?.status, "CONFIRMED");
+    assert.equal(futureAfter?.loan_id, null);
+  });
+
+  it("calcula la demora tardía desde el último ticket válido enlazado", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Late', '1°1')",
+      [studentId]
+    );
+
+    const first = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-03-02T12:30:00-03:00"),
+      endAt: new Date("2027-03-02T12:45:00-03:00")
+    });
+    const last = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-03-02T13:00:00-03:00"),
+      endAt: new Date("2027-03-02T13:15:00-03:00")
+    });
+    const delivery = await repository.deliverReservation(first.id, adminUserId);
+    assert.equal(delivery.kind, "DELIVERED");
+    if (delivery.kind !== "DELIVERED") return;
+
+    await testPool.query(
+      `UPDATE reservations
+       SET status = 'IN_USE',
+           start_at = clock_timestamp() - interval '35 minutes',
+           end_at = clock_timestamp() - interval '20 minutes'
+       WHERE id = $1`,
+      [first.id]
+    );
+    await testPool.query(
+      `UPDATE reservations
+       SET status = 'IN_USE',
+           start_at = clock_timestamp() - interval '5 minutes',
+           end_at = clock_timestamp() + interval '10 minutes'
+       WHERE id = $1`,
+      [last.id]
+    );
+
+    const returned = await repository.returnLoan(delivery.loan.id, false, adminUserId);
+    assert.equal(returned.loan.status, "CLOSED");
+    assert.equal(returned.faultCreated, false);
+
+    const tickets = await testPool.query<{ status: string }>(
+      "SELECT status FROM reservations WHERE id = ANY($1)",
+      [[first.id, last.id]]
+    );
+    assert.ok(tickets.rows.every((row) => row.status === "COMPLETED"));
+  });
+
+  it("al devolver durante el polling incluye el ticket continuo ya iniciado aunque siga CONFIRMED", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Polling', '1°1')",
+      [studentId]
+    );
+
+    const first = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-03-03T12:30:00-03:00"),
+      endAt: new Date("2027-03-03T12:45:00-03:00")
+    });
+    const second = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt: new Date("2027-03-03T13:00:00-03:00"),
+      endAt: new Date("2027-03-03T13:15:00-03:00")
+    });
+    const delivery = await repository.deliverReservation(first.id, adminUserId);
+    assert.equal(delivery.kind, "DELIVERED");
+    if (delivery.kind !== "DELIVERED") return;
+
+    await testPool.query(
+      `WITH boundary AS (SELECT clock_timestamp() - interval '10 seconds' AS instant)
+       UPDATE reservations AS r
+       SET status = CASE WHEN r.id = $1 THEN 'COMPLETED' ELSE 'CONFIRMED' END,
+           start_at = CASE WHEN r.id = $1
+                       THEN boundary.instant - interval '30 minutes'
+                           ELSE boundary.instant END,
+           end_at = CASE WHEN r.id = $1
+                     THEN boundary.instant - interval '15 minutes'
+                         ELSE boundary.instant + interval '15 minutes' END
+       FROM boundary
+       WHERE r.id = ANY($2)`,
+      [first.id, [first.id, second.id]]
+    );
+
+    const returned = await repository.returnLoan(delivery.loan.id, false, adminUserId);
+    assert.equal(returned.faultCreated, false);
+
+    const tickets = await testPool.query<{ status: string; loan_id: string | null }>(
+      "SELECT status, loan_id FROM reservations WHERE id = ANY($1)",
+      [[first.id, second.id]]
+    );
+    assert.equal(tickets.rows.length, 2);
+    assert.ok(tickets.rows.every((row) => row.status === "COMPLETED"));
+    assert.ok(tickets.rows.every((row) => row.loan_id === delivery.loan.id));
+    const faults = await testPool.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM faults WHERE reservation_id = ANY($1)",
+      [[first.id, second.id]]
+    );
+    assert.equal(faults.rows[0].count, 0);
   });
 
   it("hace atómico el vencimiento, evita faltas duplicadas y revierte fallos de transacción", async () => {
@@ -383,5 +889,231 @@ describe("integración PostgreSQL aislada para recursos y locks", { skip: !isLoc
       [studentId]
     );
     assert.equal(reservations.rowCount, 0);
+  });
+
+  it("recalcula ciclos, permite ajuste directo y bloquea solo nuevas reservas suspendidas", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Discipline', '1°1')",
+      [studentId]
+    );
+
+    const occurrenceDates = [
+      new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+      new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      new Date(Date.now() - 24 * 60 * 60 * 1000)
+    ];
+    const faultIds: string[] = [];
+    for (const [index, occurredAt] of occurrenceDates.entries()) {
+      const reservationId = randomUUID();
+      const faultId = randomUUID();
+      faultIds.push(faultId);
+      await testPool.query(
+        `INSERT INTO reservations (id, student_id, notebook_number, start_at, end_at, status)
+         VALUES ($1, $2, 1, $3, $4, 'CANCELLED')`,
+        [reservationId, studentId, occurredAt, new Date(occurredAt.getTime() + 15 * 60 * 1000)]
+      );
+      await testPool.query(
+        `INSERT INTO faults (id, student_id, reservation_id, fault_type, occurred_at)
+         VALUES ($1, $2, $3, 'NO_SHOW', $4)`,
+        [faultId, studentId, reservationId, occurredAt]
+      );
+    }
+
+    await repository.updateFault(faultIds[0], { active: true }, adminUserId, null);
+    const afterRecalculation = await repository.getAdminDiscipline(studentId);
+    assert.ok(afterRecalculation);
+    assert.equal(
+      afterRecalculation.suspendedUntil?.getTime(),
+      occurrenceDates[2].getTime() + 504 * 60 * 60 * 1000
+    );
+    assert.equal(afterRecalculation.faults.filter((fault) => fault.active).length, 3);
+
+    const startAt = new Date(Date.now() + 60 * 60 * 1000);
+    await assert.rejects(
+      repository.createReservation({
+        id: randomUUID(),
+        studentId,
+        startAt,
+        endAt: new Date(startAt.getTime() + 15 * 60 * 1000)
+      }),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "STUDENT_SUSPENDED"
+    );
+
+    await repository.adjustSuspension(studentId, null, adminUserId, "Retiro administrativo");
+    const afterAdjustment = await repository.getAdminDiscipline(studentId);
+    assert.equal(afterAdjustment?.suspendedUntil, null);
+    const existingReservation = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt,
+      endAt: new Date(startAt.getTime() + 15 * 60 * 1000)
+    });
+
+    await repository.updateFault(faultIds[2], { active: false }, adminUserId, "Falta corregida");
+    const afterFaultCorrection = await repository.getAdminDiscipline(studentId);
+    assert.equal(
+      afterFaultCorrection?.suspendedUntil?.getTime(),
+      occurrenceDates[1].getTime() + 168 * 60 * 60 * 1000
+    );
+    assert.ok(afterFaultCorrection?.audit.some((entry) => entry.operation === "SUSPENSION_ADJUSTED"));
+    assert.ok(afterFaultCorrection?.audit.some((entry) => entry.operation === "FAULT_RETIRED"));
+    const stillConfirmed = await testPool.query<{ status: string }>(
+      "SELECT status FROM reservations WHERE id = $1",
+      [existingReservation.id]
+    );
+    assert.equal(stillConfirmed.rows[0].status, "CONFIRMED");
+  });
+
+  it("consume el plus solo al extender la tenencia y compensa al siguiente estudiante afectado", async () => {
+    const earlyStudentId = randomUUID();
+    const lateStudentId = randomUUID();
+    const nextStudentId = randomUUID();
+    const overdueStudentId = randomUUID();
+    const students: Array<[string, boolean]> = [
+      [earlyStudentId, true],
+      [lateStudentId, true],
+      [nextStudentId, false],
+      [overdueStudentId, true]
+    ];
+    for (const [index, [studentId, plusPending]] of students.entries()) {
+      await testPool.query(
+        "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+        [studentId, `${studentId}-${index}@example.edu`]
+      );
+      await testPool.query(
+        "INSERT INTO student_profiles (user_id, first_name, last_name, course, plus_pending) VALUES ($1, 'Test', 'Plus', '1°1', $2)",
+        [studentId, plusPending]
+      );
+    }
+
+    const earlyStart = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const earlyReservation = await repository.createReservation({
+      id: randomUUID(),
+      studentId: earlyStudentId,
+      startAt: earlyStart,
+      endAt: new Date(earlyStart.getTime() + 15 * 60 * 1000)
+    });
+    assert.equal(earlyReservation.plusAvailable, true);
+    const earlyDelivery = await repository.deliverReservation(earlyReservation.id, adminUserId, true);
+    assert.equal(earlyDelivery.kind, "DELIVERED");
+    if (earlyDelivery.kind !== "DELIVERED") return;
+    await testPool.query(
+      `UPDATE reservations
+       SET start_at = clock_timestamp() - interval '5 minutes',
+           end_at = clock_timestamp() + interval '10 minutes'
+       WHERE id = $1`,
+      [earlyReservation.id]
+    );
+    await repository.returnLoan(earlyDelivery.loan.id, false, adminUserId);
+    const earlyState = await repository.getOwnDiscipline(earlyStudentId);
+    assert.equal(earlyState.plusPending, true);
+
+    const lateStart = new Date(Date.now() + 4 * 60 * 60 * 1000);
+    const lateEnd = new Date(lateStart.getTime() + 15 * 60 * 1000);
+    const lateReservation = await repository.createReservation({
+      id: randomUUID(),
+      studentId: lateStudentId,
+      startAt: lateStart,
+      endAt: lateEnd
+    });
+    assert.equal(lateReservation.plusAvailable, true);
+    const nextReservation = await repository.createReservation({
+      id: randomUUID(),
+      studentId: nextStudentId,
+      startAt: lateEnd,
+      endAt: new Date(lateEnd.getTime() + 15 * 60 * 1000)
+    });
+    assert.equal(nextReservation.plusAvailable, false);
+    assert.equal(nextReservation.notebookNumber, lateReservation.notebookNumber);
+    const laterLateReservation = await repository.createReservation({
+      id: randomUUID(),
+      studentId: lateStudentId,
+      startAt: new Date(lateEnd.getTime() + 15 * 60 * 1000),
+      endAt: new Date(lateEnd.getTime() + 30 * 60 * 1000)
+    });
+    assert.equal(laterLateReservation.plusAvailable, false);
+    await assert.rejects(
+      repository.deliverReservation(laterLateReservation.id, adminUserId, true),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "PLUS_NOT_AVAILABLE"
+    );
+    const lateDelivery = await repository.deliverReservation(lateReservation.id, adminUserId, true);
+    assert.equal(lateDelivery.kind, "DELIVERED");
+    if (lateDelivery.kind !== "DELIVERED") return;
+    assert.equal(lateDelivery.loan.plusActivated, true);
+    await testPool.query(
+      `UPDATE reservations
+       SET start_at = clock_timestamp() - interval '25 minutes',
+           end_at = clock_timestamp() - interval '10 minutes'
+       WHERE id = $1`,
+      [lateReservation.id]
+    );
+    await testPool.query(
+      `UPDATE reservations
+       SET start_at = clock_timestamp() - interval '12 minutes',
+           end_at = clock_timestamp() + interval '3 minutes'
+       WHERE id = $1`,
+      [nextReservation.id]
+    );
+    await testPool.query(
+      "UPDATE loans SET delivered_at = clock_timestamp() - interval '20 minutes' WHERE id = $1",
+      [lateDelivery.loan.id]
+    );
+
+    const returned = await repository.returnLoan(lateDelivery.loan.id, false, adminUserId);
+    assert.equal(returned.faultCreated, false);
+    assert.equal(returned.compensationGranted, true);
+    assert.equal((await repository.getOwnDiscipline(lateStudentId)).plusPending, false);
+    assert.equal((await repository.getOwnDiscipline(nextStudentId)).plusPending, true);
+    assert.equal(
+      (await repository.listOwnReservations(nextStudentId))[0].plusAvailable,
+      true
+    );
+    const adminNextReservation = (await repository.listAdminReservations())
+      .find((reservation) => reservation.id === nextReservation.id);
+    assert.equal(adminNextReservation?.plusAvailable, true);
+
+    const overdueStart = new Date(lateEnd.getTime() + 30 * 60 * 1000);
+    const overdueReservation = await repository.createReservation({
+      id: randomUUID(),
+      studentId: overdueStudentId,
+      startAt: overdueStart,
+      endAt: new Date(overdueStart.getTime() + 15 * 60 * 1000)
+    });
+    const overdueDelivery = await repository.deliverReservation(
+      overdueReservation.id,
+      adminUserId,
+      true
+    );
+    assert.equal(overdueDelivery.kind, "DELIVERED");
+    if (overdueDelivery.kind !== "DELIVERED") return;
+    await testPool.query(
+      `UPDATE reservations
+       SET start_at = clock_timestamp() - interval '31 minutes',
+           end_at = clock_timestamp() - interval '16 minutes'
+       WHERE id = $1`,
+      [overdueReservation.id]
+    );
+    await testPool.query(
+      "UPDATE loans SET delivered_at = clock_timestamp() - interval '30 minutes' WHERE id = $1",
+      [overdueDelivery.loan.id]
+    );
+    const overdueReturn = await repository.returnLoan(overdueDelivery.loan.id, false, adminUserId);
+    assert.equal(overdueReturn.faultCreated, true);
+    assert.equal(overdueReturn.compensationGranted, true);
+    assert.equal((await repository.getOwnDiscipline(overdueStudentId)).plusPending, false);
+    assert.equal((await repository.getOwnDiscipline(nextStudentId)).plusPending, true);
   });
 });

@@ -3,6 +3,9 @@ import type {
   Notebook,
   Reservation,
   ReservationStatus,
+  AdminStudentDiscipline,
+  Fault,
+  StudentDiscipline,
   StudentProfile
 } from "../domain/entities/resources.js";
 
@@ -51,8 +54,15 @@ export type DeliveryResult =
 export interface ReturnResult {
   loan: Loan;
   faultCreated: boolean;
+  compensationGranted: boolean;
   notebookOutOfService: boolean;
   affectedReservations: ReassignedReservation[];
+}
+
+export interface FaultCorrection {
+  type?: Fault["type"];
+  occurredAt?: Date;
+  active?: boolean;
 }
 
 export interface ResourceRepository {
@@ -64,10 +74,32 @@ export interface ResourceRepository {
   searchAdminStudents(search: AdminStudentSearch): Promise<AdminStudent[]>;
   listNotebooks(): Promise<Notebook[]>;
   cancelReservation(reservationId: string, studentId: string): Promise<CancelResult>;
-  deliverReservation(reservationId: string, adminId: string): Promise<DeliveryResult>;
+  deliverReservation(reservationId: string, adminId: string, activatePlus?: boolean): Promise<DeliveryResult>;
   returnLoan(loanId: string, markNotebookOutOfService: boolean, adminId: string): Promise<ReturnResult>;
+  getOwnDiscipline(studentId: string): Promise<StudentDiscipline>;
+  getAdminDiscipline(studentId: string): Promise<AdminStudentDiscipline | null>;
+  updateFault(
+    faultId: string,
+    correction: FaultCorrection,
+    adminId: string,
+    reason: string | null
+  ): Promise<string>;
+  adjustSuspension(
+    studentId: string,
+    suspendedUntil: Date | null,
+    adminId: string,
+    reason: string | null
+  ): Promise<void>;
   restoreNotebook(number: number, adminId: string): Promise<Notebook>;
   expireDueReservations(): Promise<number>;
 }
 
-export type { Loan, Reservation, ReservationStatus, StudentProfile };
+export type {
+  AdminStudentDiscipline,
+  Fault,
+  Loan,
+  Reservation,
+  ReservationStatus,
+  StudentDiscipline,
+  StudentProfile
+};

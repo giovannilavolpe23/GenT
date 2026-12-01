@@ -307,7 +307,10 @@ describe("registro y autenticación", () => {
     });
     assert.equal(response.status, 204);
     assert.equal(response.headers.get("access-control-allow-origin"), "http://localhost:5173");
-    assert.equal(response.headers.get("access-control-allow-methods"), "GET, POST, PUT, OPTIONS");
+    assert.equal(
+      response.headers.get("access-control-allow-methods"),
+      "GET, POST, PUT, PATCH, OPTIONS"
+    );
     assert.equal(response.headers.get("access-control-allow-headers"), "Content-Type, Authorization");
     assert.equal(response.headers.get("access-control-allow-credentials"), null);
   });

@@ -14,6 +14,10 @@ type ControllerHandlers = {
   deliverReservation: RequestHandler;
   returnLoan: RequestHandler;
   restoreNotebook: RequestHandler;
+  ownDiscipline: RequestHandler;
+  adminDiscipline: RequestHandler;
+  updateFault: RequestHandler;
+  adjustSuspension: RequestHandler;
 };
 
 function isObjectBody(value: unknown): value is Record<string, unknown> {
@@ -130,14 +134,59 @@ export function createResourceController(service: ResourceService): ControllerHa
       const notebooks = await service.listNotebooks();
       response.status(200).json({ notebooks });
     }),
-    deliverReservation: run(async (request, response) => {
+    ownDiscipline: run(async (request, response) => {
+      const discipline = await service.getOwnDiscipline(requireStudentId(request));
+      response.status(200).json({ discipline });
+    }),
+    adminDiscipline: run(async (request, response) => {
+      requireAdmin(request);
+      const studentId = requirePathId(request.params.studentId, "studentId");
+      const discipline = await service.getAdminDiscipline(studentId);
+      response.status(200).json({ discipline });
+    }),
+    updateFault: run(async (request, response) => {
       const adminId = requireAdmin(request);
-      const id = requirePathId(request.params.reservationId, "reservationId");
-      if (request.body !== undefined && !hasOnlyKeys(request.body, [])) {
+      const faultId = requirePathId(request.params.faultId, "faultId");
+      if (!hasOnlyKeys(request.body, ["type", "occurredAt", "active", "reason"])) {
         invalidBody(response);
         return;
       }
-      const loan = await service.deliverReservation(id, adminId);
+      const discipline = await service.updateFault(faultId, request.body, adminId);
+      response.status(200).json({ discipline });
+    }),
+    adjustSuspension: run(async (request, response) => {
+      const adminId = requireAdmin(request);
+      const studentId = requirePathId(request.params.studentId, "studentId");
+      if (
+        !hasOnlyKeys(request.body, ["suspendedUntil", "reason"]) ||
+        !Object.prototype.hasOwnProperty.call(request.body, "suspendedUntil")
+      ) {
+        invalidBody(response);
+        return;
+      }
+      const discipline = await service.adjustSuspension(
+        studentId,
+        {
+          suspendedUntil: request.body.suspendedUntil,
+          reason: request.body.reason
+        },
+        adminId
+      );
+      response.status(200).json({ discipline });
+    }),
+    deliverReservation: run(async (request, response) => {
+      const adminId = requireAdmin(request);
+      const id = requirePathId(request.params.reservationId, "reservationId");
+      if (request.body !== undefined && !hasOnlyKeys(request.body, ["activatePlus"])) {
+        invalidBody(response);
+        return;
+      }
+      const activatePlus = request.body?.activatePlus ?? false;
+      if (typeof activatePlus !== "boolean") {
+        invalidBody(response);
+        return;
+      }
+      const loan = await service.deliverReservation(id, adminId, activatePlus);
       response.status(201).json({ loan });
     }),
     returnLoan: run(async (request, response) => {
@@ -160,6 +209,7 @@ export function createResourceController(service: ResourceService): ControllerHa
       response.status(200).json({
         loan: result.loan,
         faultCreated: result.faultCreated,
+        compensationGranted: result.compensationGranted,
         notebookStatus: result.notebookOutOfService ? "OUT_OF_SERVICE" : "AVAILABLE",
         affectedReservations: result.affectedReservations
       });
