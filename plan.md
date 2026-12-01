@@ -28,7 +28,7 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 7. **Completar continuidad entre tickets** — implementación, pruebas y revisión independiente completadas. Se corrigió y cubrió el caso de devolución durante el polling cuando el ticket continuo ya comenzó pero sigue `CONFIRMED`.
 8. **Implementar sanciones y compensaciones** — implementación, pruebas y revisión independiente completadas. Cuenta faltas activas en ciclos de tres, recalcula suspensiones al cambiar faltas, permite ajustes administrativos auditables y conserva/activa/consume pluses según las reglas aprobadas.
 9. **Completar frontend e integración** — implementación realizada en React/Vite contra los contratos REST, separada por rol y sin trasladar reglas autoritativas al cliente; incluye el estado de préstamo en reservas administrativas para no ofrecer devoluciones de préstamos cerrados. Typecheck, build y lectura en navegador verificados.
-10. **Probar y revisar** — pendiente: ejecutar operaciones de escritura end-to-end con datos de prueba descartables y cerrar cualquier observación antes de dar el sistema por terminado.
+10. **Probar y revisar** — en curso: pasaron las pruebas automatizadas de backend y las validaciones del frontend con datos PostgreSQL descartables; queda pendiente ejecutar los flujos de escritura desde navegador contra un entorno E2E aislado y cerrar las observaciones antes de dar el sistema por terminado.
 
 Las etapas de implementación no comienzan hasta aprobar sus requisitos y contratos dependientes.
 
@@ -105,7 +105,7 @@ La continuidad conserva el equipo ya entregado y no constituye una nueva asignac
 
 ## Límites, carpetas y contrato de alto nivel
 
-Estructura autorizada; el backend y las interfaces frontend de autenticación, perfil, reservas, disciplina, notebooks y administración están implementados. La etapa pendiente es la prueba end-to-end con datos descartables:
+Estructura autorizada; el backend y las interfaces frontend de autenticación, perfil, reservas, disciplina, notebooks y administración están implementados. La etapa 10 está parcialmente verificada; falta ejecutar las operaciones de escritura del frontend en navegador con datos descartables y un backend conectado a una base/esquema aislado:
 
 ```text
 frontend/
@@ -197,6 +197,7 @@ Recursos REST de alto nivel: sesión/usuarios y perfil propio; reservas propias 
 - **Etapa 8 — pasó:** `backend/npm test` (35 pruebas), `npm run typecheck` y `npm run test:integration` (12 pruebas PostgreSQL). Se verificaron ciclos y solapamientos, ajuste directo/recalculo por faltas, bloqueo de nuevas reservas suspendidas, plus activado/no usado, umbral de 15 minutos, consumo y compensación a una reserva afectada ya iniciada, incluso si su inicio precede al fin reservado pero ocurre después de la entrega.
 - **Revisión independiente de etapas 7 y 8 — completada:** se detectó y corrigió un caso de devolución durante el polling: un ticket continuo ya iniciado pero aún `CONFIRMED` podía quedar desvinculado y calcular mal la demora. El tester pidió fortalecer la reproducción para preservar los 15 minutos entre turnos y que el falso positivo superara cinco minutos; la prueba de integración ahora cubre ese intervalo y verifica estados y ausencia de faltas.
 - **Siguiente paso:** probar los flujos end-to-end de frontend con datos de prueba descartables (etapa 10).
+- **Etapa 10 — verificación parcial (2026-12-01):** pasaron 35 pruebas unitarias/HTTP de backend, 14 pruebas de integración PostgreSQL con esquemas aleatorios eliminados al finalizar, `frontend` typecheck y build. El tester no escribió en los servicios compartidos y no pudo ejecutar el flujo de navegador. La revisión independiente no reprodujo defectos, pero confirmó que no hay aún configuración ni scripts de E2E de navegador; la etapa sigue abierta hasta probar escrituras del frontend en aislamiento.
 
 ## Fuentes y estado de archivos
 
