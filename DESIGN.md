@@ -15,7 +15,7 @@ La interfaz adopta la composición aprobada **Horario de turnos**. Es una identi
 ## Composición
 
 - Contenedor amplio, centrado, con ancho máximo aproximado de 1248 px y altura mínima de 85vh.
-- Header estable con identidad ET28, acceso a perfil para estudiantes y cierre de sesión.
+- Escudo institucional junto a la identidad ET28 en el inicio de sesión y el header autenticado; este último incluye acceso a perfil para estudiantes y cierre de sesión.
 - Administración: navegación estable **Operación / Estudiantes / Notebooks**.
 - Operación: agenda por turnos, fecha navegable y cuadrícula de intervalos de 15 minutos basada únicamente en reservas reales.
 - Turnos escolares: mañana `07:45–12:45`, tarde `13:00–18:00`, noche `18:00–23:00`.
