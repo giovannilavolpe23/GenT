@@ -46,7 +46,9 @@ button:focus-visible, input:focus-visible, [role="option"]:focus-visible { outli
 .auth-shell { display: grid; align-content: start; max-width: 430px; }
 
 .site-header { display: flex; align-items: center; justify-content: space-between; min-height: 58px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 14px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-crest { display: block; width: 48px; height: 48px; flex: 0 0 48px; object-fit: contain; }
+.brand-copy { display: grid; gap: 2px; }
 .brand strong { color: var(--green); font: 600 16px "JetBrains Mono", monospace; }
 .brand span { font-weight: 700; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
@@ -263,7 +265,7 @@ td { min-width: 6rem; }
 @media (max-width: 600px) {
   .page-shell { padding: 14px 14px 24px; }
   .site-header { align-items: flex-start; gap: 12px; }
-  .brand { display: grid; gap: 2px; }
+  .brand { gap: 9px; }
   .brand span { max-width: 150px; font-size: 13px; }
   .header-actions { align-items: flex-end; }
   .header-role { display: none; }

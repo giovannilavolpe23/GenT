@@ -12,6 +12,7 @@ import {
 import AdminDashboard from "../features/admin/AdminDashboard";
 import StudentDashboard from "../features/student/StudentDashboard";
 import Toast, { type ToastMessage } from "../components/Toast";
+import schoolCrest from "../assets/et28escudo.png";
 
 const TOKEN_KEY = "et28.accessToken";
 
@@ -144,7 +145,17 @@ export default function App() {
     <main className="page-shell">
       <div className={authState.status === "authenticated" ? "workspace-shell" : "auth-shell"}>
         <header className="site-header">
-          <div className="brand"><strong>ET28</strong><span>Gestión de notebooks</span></div>
+          <div className="brand">
+            <img
+              className="brand-crest"
+              src={schoolCrest}
+              alt="Escudo de la Escuela Técnica N.º 28 República Francesa"
+            />
+            <div className="brand-copy">
+              <strong>ET28</strong>
+              <span>Gestión de notebooks</span>
+            </div>
+          </div>
           {authState.status === "authenticated" && (
             <div className="header-actions">
               {authState.user.role === "STUDENT" && (
