@@ -207,6 +207,39 @@ describe("catálogo, perfil y políticas temporales", () => {
     assert.equal(horizon.startAt.getTime() - horizonNow.getTime(), 168 * 60 * 60 * 1000);
   });
 
+  it("aplica la ventana de cinco minutos solo para la fecha local actual y conserva el horizonte futuro", () => {
+    const now = new Date("2026-11-30T10:10:00-03:00");
+    const controlledClock = () => new Date(now);
+
+    const immediate = validateReservationInput(
+      { startAt: "2026-11-30T10:15:00-03:00", durationMinutes: 15 },
+      controlledClock()
+    );
+    assert.equal(immediate.startAt.toISOString(), "2026-11-30T13:15:00.000Z");
+
+    assert.throws(
+      () => validateReservationInput(
+        { startAt: "2026-11-30T10:30:00-03:00", durationMinutes: 15 },
+        controlledClock()
+      ),
+      (error: unknown) => error instanceof AppError && error.code === "INVALID_START_TIME"
+    );
+
+    const future = validateReservationInput(
+      { startAt: "2026-12-07T10:00:00-03:00", durationMinutes: 15 },
+      controlledClock()
+    );
+    assert.equal(future.startAt.toISOString(), "2026-12-07T13:00:00.000Z");
+
+    assert.throws(
+      () => validateReservationInput(
+        { startAt: "2026-12-07T10:15:00-03:00", durationMinutes: 15 },
+        controlledClock()
+      ),
+      (error: unknown) => error instanceof AppError && error.code === "INVALID_START_TIME"
+    );
+  });
+
   it("rechaza formato/slot, duración, anticipación excesiva y cruce de turno", () => {
     const now = new Date("2026-11-30T10:00:00-03:00");
     const cases = [

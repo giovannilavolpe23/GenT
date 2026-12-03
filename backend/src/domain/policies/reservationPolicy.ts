@@ -3,6 +3,7 @@ import { COURSES, type ReservationInput } from "../entities/resources.js";
 
 const TIME_ZONE = "America/Argentina/Buenos_Aires";
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
+const IMMEDIATE_START_WINDOW = 5 * 60 * 1000;
 const MAX_HORIZON = 168 * 60 * 60 * 1000;
 const LOCALE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
   timeZone: TIME_ZONE,
@@ -172,8 +173,16 @@ export function validateReservationInput(input: ReservationInput, now: Date): {
     invalid("INVALID_SLOT", "El inicio debe respetar intervalos de 15 minutos en hora local.");
   }
 
-  if (startMillis < nowMillis || startMillis > nowMillis + MAX_HORIZON) {
-    invalid("INVALID_START_TIME", "El inicio debe estar entre ahora y 168 horas desde ahora.");
+  const isToday = localStart.date === localParts(now).date;
+  if (
+    startMillis < nowMillis ||
+    (isToday && startMillis > nowMillis + IMMEDIATE_START_WINDOW) ||
+    startMillis > nowMillis + MAX_HORIZON
+  ) {
+    invalid(
+      "INVALID_START_TIME",
+      "Para hoy, el inicio debe ser desde ahora hasta cinco minutos; para fechas posteriores, dentro de 168 horas."
+    );
   }
   const endAt = new Date(startMillis + input.durationMinutes * 60000);
   validateShift(startAt, endAt);

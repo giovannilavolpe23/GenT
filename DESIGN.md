@@ -26,6 +26,7 @@ La interfaz adopta la composición aprobada **Horario de turnos**. Es una identi
 
 - Reemplazar controles de selección nativos por dropdown accesible con click, flechas, Enter/Espacio y Escape.
 - Mantener inputs de texto/fecha y dropdowns con altura de 44 px, radio, padding, borde y foco coherentes.
+- Para reservas, elegir fecha en un calendario y hora en intervalos de 15 minutos compatibles con los turnos y el límite de anticipación.
 - Presentar las áreas funcionales de estudiante y administración en superficies blancas con borde sutil, radio uniforme y padding amplio.
 - Mostrar estados operativos con badges de alto contraste e indicadores de color; alinear fechas y números con tipografía monoespaciada tabular.
 - Resumir faltas, suspensión y compensación en indicadores compactos; evitar párrafos sueltos para estados sin novedades.

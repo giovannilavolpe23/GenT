@@ -12,10 +12,10 @@ interface FormProps {
 function validateEmail(email: string): string | null {
   const normalizedEmail = email.trim();
   if (!normalizedEmail || normalizedEmail.length > 254) {
-    return "Ingresá un email de hasta 254 caracteres.";
+    return "Ingresá un correo electrónico de hasta 254 caracteres.";
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-    return "Ingresá un email con formato válido.";
+    return "Ingresá un correo electrónico con formato válido.";
   }
   return null;
 }
@@ -48,9 +48,9 @@ export function LoginForm({
   return (
     <section aria-labelledby="login-title">
       <h1 id="login-title">Iniciar sesión</h1>
-      <p>Ingresá con tu email y contraseña.</p>
+      <p>Ingresá con tu correo electrónico y contraseña.</p>
       <form onSubmit={handleSubmit} noValidate>
-        <label htmlFor="login-email">Email</label>
+        <label htmlFor="login-email">Correo electrónico</label>
         <input
           id="login-email"
           name="email"
@@ -63,7 +63,7 @@ export function LoginForm({
           aria-describedby="login-email-help"
         />
         <span id="login-email-help" className="field-help">
-          Usamos el email con el que registraste tu cuenta.
+          Usamos el correo electrónico con el que registraste tu cuenta.
         </span>
 
         <label htmlFor="login-password">Contraseña</label>
@@ -122,7 +122,7 @@ export function RegisterForm({ busy, onSubmit, onChangeMode }: FormProps) {
       <h1 id="register-title">Crear cuenta de estudiante</h1>
       <p>Creá tu cuenta para empezar a reservar notebooks en ET28.</p>
       <form onSubmit={handleSubmit} noValidate>
-        <label htmlFor="register-email">Email</label>
+        <label htmlFor="register-email">Correo electrónico</label>
         <input
           id="register-email"
           name="email"
@@ -135,7 +135,7 @@ export function RegisterForm({ busy, onSubmit, onChangeMode }: FormProps) {
           aria-describedby="register-email-help"
         />
         <span id="register-email-help" className="field-help">
-          Usaremos este email para identificar tu cuenta.
+          Usaremos este correo electrónico para identificar tu cuenta.
         </span>
 
         <label htmlFor="register-password">Contraseña</label>

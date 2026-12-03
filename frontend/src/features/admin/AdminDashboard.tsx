@@ -18,8 +18,18 @@ import {
   type Notebook
 } from "../../services/resourceApi";
 import { dateTimeLocalToIso, formatDateTime, toDateTimeLocal } from "../../utils/dateTime";
+import {
+  auditEntityLabel,
+  auditOperationLabel,
+  auditReasonLabel,
+  faultTypeLabel,
+  notebookStatusLabel,
+  plusStatusLabel,
+  reservationStatusLabel,
+  reservationStatusTone
+} from "../../utils/labels";
 import Dropdown from "../../components/Dropdown";
-import StatusBadge, { type StatusTone } from "../../components/StatusBadge";
+import StatusBadge from "../../components/StatusBadge";
 import Toast, { type ToastMessage } from "../../components/Toast";
 
 interface AdminDashboardProps {
@@ -28,24 +38,6 @@ interface AdminDashboardProps {
 }
 
 type AdminView = "operation" | "students" | "notebooks";
-
-function statusLabel(status: AdminReservation["status"]): string {
-  const labels: Record<AdminReservation["status"], string> = {
-    CONFIRMED: "Confirmada",
-    IN_USE: "En uso",
-    COMPLETED: "Completada",
-    CANCELLED: "Cancelada",
-    EXPIRED: "Vencida"
-  };
-  return labels[status];
-}
-
-function statusTone(status: AdminReservation["status"]): StatusTone {
-  if (status === "CONFIRMED") return "success";
-  if (status === "IN_USE") return "warning";
-  if (status === "CANCELLED" || status === "EXPIRED") return "danger";
-  return "neutral";
-}
 
 type ShiftName = "morning" | "afternoon" | "night";
 
@@ -97,6 +89,7 @@ export default function AdminDashboard({
   const [lastName, setLastName] = useState("");
   const [course, setCourse] = useState("");
   const [loading, setLoading] = useState(true);
+  const [operationLoadError, setOperationLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -122,6 +115,7 @@ export default function AdminDashboard({
 
   const reloadOperation = useCallback(async () => {
     setLoading(true);
+    setOperationLoadError(false);
     setError("");
     try {
       const [nextReservations, nextNotebooks] = await Promise.all([
@@ -136,6 +130,7 @@ export default function AdminDashboard({
         setSelectedDate(dates.find((date) => date >= today) ?? dates[0]);
       }
     } catch (requestError) {
+      setOperationLoadError(true);
       handleError(requestError);
     } finally {
       setLoading(false);
@@ -213,11 +208,9 @@ export default function AdminDashboard({
         "Devolución registrada.",
         result.faultCreated ? "Se registró una falta." : "No se registró una falta.",
         result.compensationGranted
-          ? "Se otorgó un plus al estudiante afectado."
-          : "No se otorgó una compensación.",
-        result.notebookStatus === "OUT_OF_SERVICE"
-          ? "Notebook marcada fuera de servicio."
-          : "Notebook disponible."
+          ? "Quedó pendiente un plus de 10 minutos para el estudiante afectado. Requiere activación del administrador y no se aplica automáticamente."
+          : "No se generó una compensación para otra reserva.",
+        `La notebook quedó ${notebookStatusLabel(result.notebookStatus).toLocaleLowerCase("es-AR")}.`
       ];
       setNotice(details.join(" "));
       showToast("success", "Devolución registrada.");
@@ -235,8 +228,8 @@ export default function AdminDashboard({
     setNotice("");
     try {
       await restoreNotebook(token, notebook.number);
-      setNotice(`Notebook ${notebook.number} rehabilitada.`);
-      showToast("success", `Notebook ${notebook.number} rehabilitada.`);
+      setNotice(`La notebook ${notebook.number} vuelve a estar disponible.`);
+      showToast("success", `La notebook ${notebook.number} vuelve a estar disponible.`);
       await reloadOperation();
     } catch (requestError) {
       handleError(requestError);
@@ -254,7 +247,7 @@ export default function AdminDashboard({
       <Toast toast={toast} onDismiss={() => setToast(null)} />
       <nav className="tab-row" aria-label="Secciones administrativas">
         <button type="button" className={view === "operation" ? "tab-active" : "button-secondary"} onClick={() => setView("operation")}>
-          Operación
+          Reservas
         </button>
         <button type="button" className={view === "students" ? "tab-active" : "button-secondary"} onClick={() => setView("students")}>
           Estudiantes
@@ -270,8 +263,8 @@ export default function AdminDashboard({
         <section className="operation-view" aria-labelledby="admin-reservations-title">
           <header className="workspace-heading operation-heading">
             <div>
-              <h1 id="admin-reservations-title">Operación</h1>
-              <p>Reservas reales ordenadas por turno y horario.</p>
+              <h1 id="admin-reservations-title">Reservas por turno</h1>
+              <p>Consultá las reservas y registrá entregas y devoluciones.</p>
             </div>
             <button type="button" className="button-secondary" onClick={() => void reloadOperation()} disabled={busy || loading}>
               Actualizar
@@ -279,6 +272,10 @@ export default function AdminDashboard({
           </header>
           {loading ? (
             <div className="loading-state" role="status"><span className="loading-line" />Cargando reservas…</div>
+          ) : operationLoadError ? (
+            <p className="message message-error" role="alert">
+              No pudimos cargar las reservas y las notebooks. Actualizá para intentarlo de nuevo.
+            </p>
           ) : (
             <>
               <div className="turn-heading">
@@ -336,49 +333,73 @@ export default function AdminDashboard({
                         {[0, 15, 30, 45].map((offset) => {
                           const slotStart = hour + offset;
                           const slotEnd = slotStart + 15;
-                          const reservation = dayReservations.find((item) =>
+                          const slotReservations = dayReservations.filter((item) =>
                             minutesInArgentina(item.startAt) < slotEnd &&
                             minutesInArgentina(item.endAt) > slotStart
                           );
-                          if (!reservation) return <div className="time-slot" key={offset}><small>{minutesToTime(slotStart)}–{minutesToTime(slotEnd)}</small></div>;
-                          const loanTickets = reservation.loanId
-                            ? reservations.filter((item) => item.loanId === reservation.loanId && (item.status === "IN_USE" || item.status === "COMPLETED"))
-                            : [];
-                          const returnCandidate = loanTickets.find((item) => item.status === "IN_USE") ?? loanTickets[0];
-                          const activeLoanPrimary = reservation.loanStatus === "ACTIVE" && returnCandidate?.id === reservation.id;
-                          const name = [reservation.firstName, reservation.lastName].filter(Boolean).join(" ") || reservation.studentEmail;
                           return (
-                            <div className="time-slot" key={offset}>
+                            <div className={`time-slot${slotReservations.length > 0 ? " time-slot-occupied" : ""}`} key={offset}>
                               <small>{minutesToTime(slotStart)}–{minutesToTime(slotEnd)}</small>
-                              <button
-                                type="button"
-                                className={reservation.status === "IN_USE" ? "reservation-entry reservation-live" : "reservation-entry"}
-                                onClick={() => {
-                                  if (reservation.status === "CONFIRMED" && !reservation.loanId) void handleDeliver(reservation);
-                                  else if (activeLoanPrimary && reservation.loanId) void handleReturn(reservation);
-                                }}
-                                disabled={busy || (!((reservation.status === "CONFIRMED" && !reservation.loanId) || activeLoanPrimary))}
-                              >
-                                <strong>{name}</strong>
-                                <span className="reservation-meta">
-                                  <span className="tabular-data">NB {String(reservation.notebookNumber).padStart(2, "0")}</span>
-                                  <StatusBadge tone={statusTone(reservation.status)}>
-                                    {statusLabel(reservation.status)}
-                                  </StatusBadge>
-                                </span>
-                              </button>
-                              {reservation.status === "CONFIRMED" && reservation.plusAvailable && (
-                                <label className="inline-check compact-check">
-                                  <input type="checkbox" checked={activatePlus[reservation.id] ?? false} onChange={(event) => setActivatePlus((current) => ({ ...current, [reservation.id]: event.target.checked }))} disabled={busy} />
-                                  Usar los 10 minutos extra
-                                </label>
-                              )}
-                              {activeLoanPrimary && (
-                                <label className="inline-check compact-check">
-                                  <input type="checkbox" checked={markOutOfService[reservation.loanId!] ?? false} onChange={(event) => setMarkOutOfService((current) => ({ ...current, [reservation.loanId!]: event.target.checked }))} disabled={busy} />
-                                  Fuera de servicio
-                                </label>
-                              )}
+                              {slotReservations.map((reservation) => {
+                                const reservationStart = minutesInArgentina(reservation.startAt);
+                                const reservationEnd = minutesInArgentina(reservation.endAt);
+                                const name = [reservation.firstName, reservation.lastName].filter(Boolean).join(" ") || reservation.studentEmail;
+                                if (reservationStart !== slotStart) {
+                                  return (
+                                    <span className="reservation-continuation" key={reservation.id}>
+                                      Continúa: {name} · Notebook {reservation.notebookNumber} · {minutesToTime(reservationStart)}–{minutesToTime(reservationEnd)}
+                                    </span>
+                                  );
+                                }
+                                const loanTickets = reservation.loanId
+                                  ? reservations.filter((item) => item.loanId === reservation.loanId && (item.status === "IN_USE" || item.status === "COMPLETED"))
+                                  : [];
+                                const returnCandidate = loanTickets.find((item) => item.status === "IN_USE") ?? loanTickets[0];
+                                const activeLoanPrimary = reservation.loanStatus === "ACTIVE" && returnCandidate?.id === reservation.id;
+                                return (
+                                  <div className="time-slot-reservation" key={reservation.id}>
+                                    <button
+                                      type="button"
+                                      className={reservation.status === "IN_USE" ? "reservation-entry reservation-live" : "reservation-entry"}
+                                      onClick={() => {
+                                        if (reservation.status === "CONFIRMED" && !reservation.loanId) void handleDeliver(reservation);
+                                        else if (activeLoanPrimary && reservation.loanId) void handleReturn(reservation);
+                                      }}
+                                      disabled={busy || (!((reservation.status === "CONFIRMED" && !reservation.loanId) || activeLoanPrimary))}
+                                    >
+                                      <strong>{name}</strong>
+                                      <span className="reservation-time">
+                                        {minutesToTime(reservationStart)}–{minutesToTime(reservationEnd)}
+                                      </span>
+                                      <span className="reservation-meta">
+                                        <span className="tabular-data">Notebook {reservation.notebookNumber}</span>
+                                        <StatusBadge tone={reservationStatusTone(reservation.status)}>
+                                          {reservationStatusLabel(reservation.status)}
+                                        </StatusBadge>
+                                      </span>
+                                      {(reservation.status === "CONFIRMED" && !reservation.loanId) && (
+                                        <span>Registrar entrega</span>
+                                      )}
+                                      {activeLoanPrimary && <span>Registrar devolución</span>}
+                                    </button>
+                                    {reservation.status === "CONFIRMED" && reservation.plusAvailable && (
+                                      <>
+                                        <label className="inline-check compact-check">
+                                          <input type="checkbox" checked={activatePlus[reservation.id] ?? false} onChange={(event) => setActivatePlus((current) => ({ ...current, [reservation.id]: event.target.checked }))} disabled={busy} />
+                                          Activar el plus de 10 minutos en esta entrega
+                                        </label>
+                                        <small className="table-note">Solo se activa si marcás esta opción al registrar la entrega.</small>
+                                      </>
+                                    )}
+                                    {activeLoanPrimary && (
+                                      <label className="inline-check compact-check">
+                                        <input type="checkbox" checked={markOutOfService[reservation.loanId!] ?? false} onChange={(event) => setMarkOutOfService((current) => ({ ...current, [reservation.loanId!]: event.target.checked }))} disabled={busy} />
+                                        Marcar fuera de servicio al recibirla
+                                      </label>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           );
                         })}
@@ -394,7 +415,7 @@ export default function AdminDashboard({
 
       {view === "students" && (
         <section className="panel" aria-labelledby="admin-students-title">
-          <h2 id="admin-students-title">Buscar estudiantes y administrar disciplina</h2>
+          <h2 id="admin-students-title">Buscar estudiantes y administrar faltas y suspensiones</h2>
           <form className="form-grid search-grid" onSubmit={handleSearchStudents}>
             <label>
               Apellido
@@ -425,11 +446,11 @@ export default function AdminDashboard({
             </label>
             <button type="submit" disabled={busy}>{busy ? "Buscando…" : "Buscar"}</button>
           </form>
-          <p className="field-help">Ingresá apellido, curso o ambos; la búsqueda coincide parcialmente.</p>
+          <p className="field-help">Ingresá apellido, curso o ambos. La búsqueda encuentra coincidencias parciales.</p>
           {students.length > 0 && (
             <div className="table-scroll">
               <table>
-                <thead><tr><th>Estudiante</th><th>Email</th><th>Curso</th><th></th></tr></thead>
+                <thead><tr><th>Estudiante</th><th>Correo electrónico</th><th>Curso</th><th></th></tr></thead>
                 <tbody>
                   {students.map((student) => (
                     <tr key={student.userId}>
@@ -438,7 +459,7 @@ export default function AdminDashboard({
                       <td>{student.course}</td>
                       <td>
                         <button type="button" className="button-secondary" onClick={() => void handleSelectStudent(student)} disabled={busy}>
-                          Ver disciplina
+                          Ver faltas y suspensiones
                         </button>
                       </td>
                     </tr>
@@ -453,7 +474,7 @@ export default function AdminDashboard({
           {selectedStudent && (
             <section className="nested-panel" aria-labelledby="student-discipline-admin-title">
               <h3 id="student-discipline-admin-title">
-                Estado disciplinario: {selectedStudent.firstName} {selectedStudent.lastName}
+                Faltas y suspensiones de {selectedStudent.firstName} {selectedStudent.lastName}
               </h3>
               {discipline ? (
                 <DisciplineEditor
@@ -468,7 +489,7 @@ export default function AdminDashboard({
                   onSuccess={(message) => showToast("success", message)}
                 />
               ) : (
-                <p role="status">Cargando disciplina…</p>
+                <p role="status">Cargando faltas y suspensiones…</p>
               )}
             </section>
           )}
@@ -483,7 +504,11 @@ export default function AdminDashboard({
               Actualizar
             </button>
           </div>
-          {loading ? <p role="status">Cargando inventario…</p> : (
+          {loading ? <p role="status">Cargando inventario…</p> : operationLoadError ? (
+            <p className="message message-error" role="alert">
+              No pudimos cargar las notebooks. Actualizá para intentarlo de nuevo.
+            </p>
+          ) : (
             <ul className="notebook-grid">
               {notebooks.map((notebook) => (
                 <li
@@ -492,11 +517,11 @@ export default function AdminDashboard({
                 >
                   <strong>Notebook {notebook.number}</strong>
                   <StatusBadge tone={notebook.status === "AVAILABLE" ? "success" : "danger"}>
-                    {notebook.status === "AVAILABLE" ? "Disponible" : "Fuera de servicio"}
+                    {notebookStatusLabel(notebook.status)}
                   </StatusBadge>
                   {notebook.status === "OUT_OF_SERVICE" && (
                     <button type="button" className="button-secondary" onClick={() => void handleRestoreNotebook(notebook)} disabled={busy}>
-                      Rehabilitar
+                      Volver a habilitar
                     </button>
                   )}
                 </li>
@@ -567,10 +592,13 @@ function DisciplineEditor({
     <>
       <div className="discipline-admin-summary">
         <div>
-          <strong>Compensación</strong>
+          <strong>Plus de 10 minutos</strong>
           <StatusBadge tone={discipline.plusPending ? "success" : "neutral"}>
-            {discipline.plusPending ? "10 min disponibles" : "Sin compensación"}
+            {plusStatusLabel(discipline.plusPending)}
           </StatusBadge>
+          {discipline.plusPending && (
+            <small>Debe activarse al registrar una entrega; no se aplica automáticamente.</small>
+          )}
         </div>
         <div>
           <strong>Suspensión</strong>
@@ -618,18 +646,18 @@ function DisciplineEditor({
         </div>
       )}
 
-      <h4>Historial administrativo</h4>
+      <h4>Historial de cambios</h4>
       {discipline.audit.length === 0 ? <p className="empty-state">No hay cambios administrativos.</p> : (
         <div className="table-scroll">
           <table>
-            <thead><tr><th>Fecha</th><th>Operación</th><th>Entidad</th><th>Motivo</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Acción</th><th>Cambio sobre</th><th>Motivo</th></tr></thead>
             <tbody>
               {discipline.audit.map((entry) => (
                 <tr key={entry.id}>
                   <td className="tabular-data">{formatDateTime(entry.createdAt)}</td>
-                  <td>{entry.operation}</td>
-                  <td>{entry.entityType}</td>
-                  <td>{entry.reason ?? "—"}</td>
+                  <td>{auditOperationLabel(entry.operation)}</td>
+                  <td>{auditEntityLabel(entry.entityType)}</td>
+                  <td>{auditReasonLabel(entry.reason)}</td>
                 </tr>
               ))}
             </tbody>
@@ -686,20 +714,20 @@ function FaultEditor({
 
   return (
     <form className="fault-editor" onSubmit={handleSave}>
-      <p>Falta de reserva {fault.reservationId.slice(0, 8)}</p>
+      <p>{faultTypeLabel(fault.type)}</p>
       <Dropdown
         label="Tipo"
         value={type}
         options={[
-          { value: "NO_SHOW", label: "No retiró" },
-          { value: "LATE_CANCELLATION", label: "Cancelación tardía" },
-          { value: "LATE_RETURN", label: "Devolución tardía" }
+          { value: "NO_SHOW", label: faultTypeLabel("NO_SHOW") },
+          { value: "LATE_CANCELLATION", label: faultTypeLabel("LATE_CANCELLATION") },
+          { value: "LATE_RETURN", label: faultTypeLabel("LATE_RETURN") }
         ]}
         onChange={(value) => setType(value as FaultType)}
         disabled={saving}
       />
       <label>
-        Ocurrida
+        Fecha y hora de la falta
         <input type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} required />
       </label>
       <label className="inline-check">

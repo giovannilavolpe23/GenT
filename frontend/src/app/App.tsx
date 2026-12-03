@@ -42,7 +42,7 @@ export default function App() {
     } catch {
       setAuthState({
         status: "unavailable",
-        message: "El navegador no permitió acceder al almacenamiento de sesión."
+        message: "No pudimos recuperar tu sesión en este navegador. Iniciá sesión nuevamente."
       });
       return;
     }
@@ -135,7 +135,7 @@ export default function App() {
     } catch {
       setAuthState({
         status: "unavailable",
-        message: "La sesión venció, pero no se pudo limpiar el almacenamiento del navegador."
+        message: "Tu sesión ya no es válida. Actualizá la página e iniciá sesión nuevamente."
       });
     }
   }

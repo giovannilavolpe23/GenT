@@ -32,33 +32,80 @@ export class HttpError extends Error {
 }
 
 const userErrorMessages: Record<string, string> = {
-  INVALID_CREDENTIALS: "El email o la contraseña no coinciden. Revisalos e intentá de nuevo.",
-  EMAIL_ALREADY_REGISTERED: "Ese email ya tiene una cuenta. Iniciá sesión o probá con otro.",
+  INVALID_CREDENTIALS: "El correo electrónico o la contraseña no coinciden. Revisá los datos e intentá de nuevo.",
+  EMAIL_ALREADY_REGISTERED: "Ese correo electrónico ya tiene una cuenta. Iniciá sesión o usá otro.",
+  INVALID_EMAIL: "Revisá el formato del correo electrónico e intentá de nuevo.",
+  INVALID_PASSWORD: "Ingresá una contraseña válida e intentá de nuevo.",
+  PASSWORD_TOO_SHORT: "La contraseña debe tener al menos 12 caracteres.",
+  INVALID_REQUEST: "Revisá los datos ingresados e intentá de nuevo.",
+  INVALID_JSON: "No pudimos procesar los datos enviados. Revisalos e intentá de nuevo.",
+  REQUEST_TOO_LARGE: "Hay demasiada información para completar esta acción. Revisá los datos e intentá de nuevo.",
+  AUTHENTICATION_REQUIRED: "Tu sesión ya no está disponible. Iniciá sesión nuevamente.",
+  INVALID_TOKEN: "Tu sesión venció o ya no es válida. Iniciá sesión nuevamente.",
+  NOT_FOUND: "No encontramos lo que buscabas. Actualizá la pantalla e intentá de nuevo.",
   PROFILE_REQUIRED: "Completá tu nombre, apellido y curso desde tu perfil antes de reservar.",
   INVALID_PROFILE: "Completá tu nombre, apellido y curso para guardar el perfil.",
   INVALID_COURSE: "Seleccioná un curso de la lista para guardar el perfil.",
-  STUDENT_SUSPENDED: "Tu suspensión sigue vigente. Revisá su fecha de finalización en tu estado.",
+  INVALID_RESERVATION: "Revisá la fecha, el horario y la duración de la reserva.",
+  INVALID_DURATION: "Elegí una duración permitida para ese horario.",
+  INVALID_SLOT: "Elegí un horario válido dentro de los turnos disponibles.",
+  INVALID_START_TIME: "Elegí una hora de inicio válida para la reserva.",
+  OUTSIDE_ALLOWED_HOURS: "Elegí un horario dentro de los turnos disponibles.",
+  INVALID_ID: "No pudimos identificar el elemento seleccionado. Actualizá la pantalla e intentá de nuevo.",
+  STUDENT_SUSPENDED: "No podés hacer nuevas reservas mientras siga vigente la suspensión. Revisá su fecha de finalización.",
   ACTIVE_RESERVATION_LIMIT: "Ya tenés dos reservas pendientes o en curso. Cancelá una que todavía puedas cancelar antes de pedir otra.",
   STUDENT_RESERVATION_OVERLAP: "Ya tenés otra reserva en ese horario. Elegí otro momento.",
   NO_NOTEBOOK_AVAILABLE: "No hay notebooks disponibles en ese horario. Probá con otro horario.",
-  RESERVATION_EXPIRED: "Venció el plazo de retiro y la reserva se canceló. Podés pedir otra cuando tu estado lo permita.",
-  RESERVATION_NOT_CANCELLABLE: "Esta reserva ya no se puede cancelar desde aquí. Consultá al encargado.",
-  RESERVATION_NOT_DELIVERABLE: "Esta reserva no admite una entrega ahora. Actualizá la operación y verificá su estado.",
-  PLUS_NOT_AVAILABLE: "El estudiante no tiene una compensación disponible para aplicar.",
-  PLUS_NOT_ACTIVATABLE: "La compensación no se puede usar en esta reserva.",
-  NOTEBOOK_UNAVAILABLE: "La notebook asignada no está disponible. Actualizá la operación para ver su estado.",
-  LOAN_ALREADY_CLOSED: "Este préstamo ya está cerrado. Actualizá la operación para ver su estado.",
+  RESERVATION_EXPIRED: "Venció el plazo para retirar la notebook y se registró una falta. Revisá tu estado antes de pedir otra reserva.",
+  RESERVATION_NOT_CANCELLABLE: "Esta reserva ya no se puede cancelar desde aquí. Actualizá la pantalla y, si necesitás ayuda, consultá al encargado.",
+  RESERVATION_NOT_FOUND: "No encontramos esa reserva. Actualizá la pantalla e intentá de nuevo.",
+  RESERVATION_NOT_DELIVERABLE: "No se puede registrar la entrega en este momento. Actualizá la pantalla y verificá el estado de la reserva.",
+  PLUS_NOT_AVAILABLE: "No hay un plus pendiente para activar en esta entrega.",
+  PLUS_NOT_ACTIVATABLE: "El plus no se puede activar en esta entrega. Revisá el estado de la reserva.",
+  NOTEBOOK_UNAVAILABLE: "La notebook asignada no está disponible. Actualizá la pantalla para revisar la reserva.",
+  NOTEBOOK_ALREADY_OUT_OF_SERVICE: "La notebook ya está fuera de servicio. Actualizá la pantalla para revisar su estado.",
+  NOTEBOOK_ALREADY_AVAILABLE: "La notebook ya está disponible. Actualizá la pantalla para revisar su estado.",
+  INVALID_NOTEBOOK_NUMBER: "No pudimos identificar esa notebook. Actualizá la pantalla e intentá de nuevo.",
+  NOTEBOOK_NOT_FOUND: "No encontramos esa notebook. Actualizá la pantalla e intentá de nuevo.",
+  LOAN_ALREADY_CLOSED: "La devolución ya está registrada. Actualizá la pantalla para revisar el estado.",
+  LOAN_NOT_FOUND: "No encontramos ese préstamo. Actualizá la pantalla e intentá de nuevo.",
+  STUDENT_NOT_FOUND: "No encontramos a ese estudiante. Volvé a buscarlo e intentá de nuevo.",
+  FAULT_NOT_FOUND: "No encontramos esa falta. Actualizá la pantalla e intentá de nuevo.",
   FORBIDDEN: "No tenés permiso para realizar esta acción.",
-  INTERNAL_SERVER_ERROR: "No pudimos completar la acción por un problema del servicio. Intentá nuevamente más tarde."
+  INTERNAL_SERVER_ERROR: "No pudimos completar la acción. Intentá nuevamente más tarde."
 };
+
+const safeLocalErrorMessages: Record<string, string> = {
+  "No pudimos conectar con el servicio. Revisá tu conexión e intentá de nuevo.":
+    "No pudimos conectarnos. Revisá tu conexión e intentá de nuevo.",
+  "No pudimos leer la respuesta. Intentá nuevamente.":
+    "No pudimos completar la acción. Intentá de nuevo.",
+  "No pudimos validar los datos de tu cuenta. Intentá nuevamente.":
+    "No pudimos validar los datos de tu cuenta. Intentá de nuevo.",
+  "No pudimos validar tu cuenta. Contactá al encargado del establecimiento.":
+    "No pudimos validar tu cuenta. Contactá al encargado del establecimiento.",
+  "No pudimos validar el inicio de sesión. Intentá de nuevo.":
+    "No pudimos validar el inicio de sesión. Intentá de nuevo.",
+  "No pudimos recuperar tu sesión. Iniciá sesión nuevamente.":
+    "No pudimos recuperar tu sesión. Iniciá sesión nuevamente.",
+  "Ingresá una fecha y hora válidas.": "Ingresá una fecha y hora válidas.",
+  "Ese horario local no existe en la zona horaria del establecimiento.":
+    "Ese horario no está disponible. Elegí otra fecha u hora."
+};
+
+const genericErrorMessage = "No pudimos completar la acción. Revisá los datos e intentá de nuevo.";
 
 export function userFacingMessage(error: unknown): string {
   if (error instanceof HttpError) {
-    return (error.code && userErrorMessages[error.code]) || error.message;
+    if (error.code && userErrorMessages[error.code]) return userErrorMessages[error.code];
+    if (error.status === 401) return userErrorMessages.INVALID_TOKEN;
+    if (error.status === 403) return userErrorMessages.FORBIDDEN;
+    if (error.status === 404) return userErrorMessages.NOT_FOUND;
+    if (error.status >= 500) return userErrorMessages.INTERNAL_SERVER_ERROR;
+    return genericErrorMessage;
   }
-  return error instanceof Error
-    ? error.message
-    : "No pudimos completar la acción. Intentá nuevamente.";
+  if (error instanceof Error) return safeLocalErrorMessages[error.message] ?? genericErrorMessage;
+  return genericErrorMessage;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -92,15 +139,7 @@ async function requestJson(path: string, init: RequestInit): Promise<unknown> {
   if (!response.ok) {
     const errorBody = isRecord(body) ? (body as ApiErrorBody).error : undefined;
     const code = typeof errorBody?.code === "string" ? errorBody.code : undefined;
-    const message =
-      typeof errorBody?.message === "string"
-        ? errorBody.message
-        : "No se pudo completar la solicitud. Revisá los datos e intentá de nuevo.";
-    throw new HttpError(
-      message,
-      response.status,
-      code
-    );
+    throw new HttpError(genericErrorMessage, response.status, code);
   }
   return body;
 }

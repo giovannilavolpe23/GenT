@@ -13,6 +13,7 @@ interface DropdownProps {
   required?: boolean;
   placeholder?: string;
   label: string;
+  monospaced?: boolean;
 }
 
 export default function Dropdown({
@@ -22,7 +23,8 @@ export default function Dropdown({
   disabled,
   required,
   placeholder,
-  label
+  label,
+  monospaced
 }: DropdownProps) {
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -103,7 +105,7 @@ export default function Dropdown({
   }
 
   return (
-    <div className="dropdown" ref={rootRef}>
+    <div className={`dropdown${monospaced ? " dropdown-monospace" : ""}`} ref={rootRef}>
       <span className="dropdown-label" id={`${id}-label`}>{label}</span>
       <button
         type="button"

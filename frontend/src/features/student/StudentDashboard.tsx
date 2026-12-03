@@ -13,33 +13,33 @@ import {
   type StudentProfile
 } from "../../services/resourceApi";
 import { dateTimeLocalToIso, formatDateTime } from "../../utils/dateTime";
+import {
+  dateKeyInArgentina,
+  formatReservationDate,
+  formatReservationDuration,
+  formatReservationTime,
+  getAllowedReservationDurations,
+  getAvailableReservationTimes,
+  getReservationDateBounds,
+  isReservationDateSelectable
+} from "../../utils/reservationSchedule";
+import {
+  faultTypeLabel,
+  plusStatusLabel,
+  reservationReasonLabel,
+  reservationStatusLabel,
+  reservationStatusTone
+} from "../../utils/labels";
 import Dropdown from "../../components/Dropdown";
+import CalendarDatePicker from "../../components/CalendarDatePicker";
 import Modal from "../../components/Modal";
-import StatusBadge, { type StatusTone } from "../../components/StatusBadge";
+import StatusBadge from "../../components/StatusBadge";
 import Toast, { type ToastMessage } from "../../components/Toast";
 
 interface StudentDashboardProps {
   token: string;
   onUnauthorized: () => void;
   openProfileSignal: number;
-}
-
-function statusLabel(status: Reservation["status"]): string {
-  const labels: Record<Reservation["status"], string> = {
-    CONFIRMED: "Confirmada",
-    IN_USE: "En uso",
-    COMPLETED: "Completada",
-    CANCELLED: "Cancelada",
-    EXPIRED: "Vencida"
-  };
-  return labels[status];
-}
-
-function statusTone(status: Reservation["status"]): StatusTone {
-  if (status === "CONFIRMED") return "success";
-  if (status === "IN_USE") return "warning";
-  if (status === "CANCELLED" || status === "EXPIRED") return "danger";
-  return "neutral";
 }
 
 export default function StudentDashboard({
@@ -54,9 +54,12 @@ export default function StudentDashboard({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [course, setCourse] = useState("");
-  const [startAt, setStartAt] = useState("");
+  const [startDate, setStartDate] = useState(() => dateKeyInArgentina(new Date()));
+  const [startTime, setStartTime] = useState("");
   const [durationMinutes, setDurationMinutes] = useState(60);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
+  const [dataLoadError, setDataLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -66,6 +69,13 @@ export default function StudentDashboard({
     discipline?.suspendedUntil && new Date(discipline.suspendedUntil) > new Date()
   );
   const activeFaultCount = discipline?.faults.filter((fault) => fault.active).length ?? 0;
+  const hasPendingPlus = Boolean(discipline?.plusPending);
+  const dateBounds = getReservationDateBounds(currentTime);
+  const startOptions = getAvailableReservationTimes(startDate, durationMinutes, currentTime);
+  const durationOptions = getAllowedReservationDurations(startTime);
+  const startMinute = startTime
+    ? Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3, 5))
+    : null;
 
   function showToast(kind: ToastMessage["kind"], message: string) {
     setToast({ id: Date.now(), kind, message });
@@ -75,8 +85,26 @@ export default function StudentDashboard({
     if (openProfileSignal > 0) setProfileOpen(true);
   }, [openProfileSignal]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (startDate < dateBounds.minDate || startDate > dateBounds.maxDate) {
+      setStartDate(dateBounds.minDate);
+      setStartTime("");
+    }
+  }, [dateBounds.maxDate, dateBounds.minDate, startDate]);
+
+  useEffect(() => {
+    if (startOptions.some((option) => option.value === startTime)) return;
+    setStartTime(startOptions[0]?.value ?? "");
+  }, [currentTime, durationMinutes, startDate, startTime]);
+
   const reload = useCallback(async () => {
     setLoading(true);
+    setDataLoadError(false);
     setError("");
     try {
       const [nextProfile, nextCourses, nextReservations, nextDiscipline] = await Promise.all([
@@ -97,9 +125,7 @@ export default function StudentDashboard({
         onUnauthorized();
         return;
       }
-      const message = userFacingMessage(requestError);
-      setError(message);
-      showToast("error", message);
+      setDataLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -132,16 +158,22 @@ export default function StudentDashboard({
 
   async function handleCreateReservation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!startDate || !startTime) {
+      const message = "Elegí una fecha y un horario disponibles.";
+      setError(message);
+      showToast("error", message);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const created = await createReservation(
         token,
-        dateTimeLocalToIso(startAt),
+        dateTimeLocalToIso(`${startDate}T${startTime}`),
         durationMinutes
       );
       showToast("success", `Reserva confirmada. Notebook ${created.notebookNumber}.`);
-      setStartAt("");
+      setStartTime("");
       await reload();
     } catch (requestError) {
       if (requestError instanceof HttpError && requestError.status === 401) {
@@ -183,12 +215,20 @@ export default function StudentDashboard({
       {error && <p className="message message-error" role="alert">{error}</p>}
       {loading ? (
         <div className="loading-state" role="status"><span className="loading-line" />Cargando tus datos…</div>
+      ) : dataLoadError ? (
+        <section className="panel" aria-labelledby="student-load-error-title">
+          <h1 id="student-load-error-title">No pudimos cargar tus datos</h1>
+          <p className="message message-error" role="alert">
+            Actualizá para volver a intentarlo.
+          </p>
+          <button type="button" onClick={() => void reload()}>Actualizar</button>
+        </section>
       ) : (
         <>
           <header className="workspace-heading">
             <div>
               <h1>Mi espacio</h1>
-              <p>Reservá, consultá tus tickets y revisá tu estado.</p>
+              <p>Reservá notebooks y consultá tus reservas, faltas y suspensiones.</p>
             </div>
           </header>
 
@@ -234,30 +274,44 @@ export default function StudentDashboard({
               </p>
             )}
             <form className="form-grid" onSubmit={handleCreateReservation}>
-              <label>
-                Inicio
-                <input
-                  type="datetime-local"
-                  required
-                  value={startAt}
-                  onChange={(event) => setStartAt(event.target.value)}
-                  disabled={!profile || busy}
-                />
-              </label>
+              <CalendarDatePicker
+                value={startDate}
+                minDate={dateBounds.minDate}
+                maxDate={dateBounds.maxDate}
+                isDateDisabled={(date) =>
+                  !isReservationDateSelectable(date, dateBounds.minDate, dateBounds.maxDate, currentTime)
+                }
+                onChange={(date) => {
+                  setStartDate(date);
+                  setStartTime("");
+                }}
+                disabled={!profile || busy}
+              />
+              <Dropdown
+                label="Hora de inicio"
+                value={startTime}
+                placeholder={startOptions.length ? "Seleccioná un horario" : "No hay horarios disponibles"}
+                options={startOptions}
+                onChange={setStartTime}
+                disabled={!profile || busy || startOptions.length === 0}
+                monospaced
+              />
               <Dropdown
                 label="Duración"
                 value={durationMinutes}
-                options={Array.from({ length: 16 }, (_, index) => (index + 1) * 15).map((minutes) => ({
+                options={durationOptions.map((minutes) => ({
                   value: String(minutes),
-                  label: minutes < 60 ? `${minutes} minutos` : `${minutes / 60} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`
+                  label: formatReservationDuration(minutes)
                 }))}
                 onChange={(value) => setDurationMinutes(Number(value))}
                 disabled={!profile || busy}
               />
-              <p className="field-help form-note">
-                El horario y la disponibilidad se confirman al enviar tu solicitud.
+              <p className="reservation-summary form-note" role="status">
+                {startTime && startMinute !== null
+                  ? `Vas a reservar el ${formatReservationDate(startDate)}, de ${startTime} a ${formatReservationTime(startMinute + durationMinutes)} (${formatReservationDuration(durationMinutes)}).`
+                  : "No hay horarios para esta fecha y duración. Probá con otra fecha o duración."}
               </p>
-              <button type="submit" disabled={!profile || busy}>
+              <button type="submit" disabled={!profile || busy || !startTime}>
                 {busy ? "Procesando…" : "Solicitar reserva"}
               </button>
             </form>
@@ -277,9 +331,14 @@ export default function StudentDashboard({
               </div>
             ) : (
               <div className="table-scroll">
+                {reservations.some((reservation) => reservation.plusAvailable) && (
+                  <p className="field-help">
+                    El plus de 10 minutos requiere activación del encargado al entregar la notebook; no se aplica automáticamente.
+                  </p>
+                )}
                 <table>
                   <thead>
-                    <tr><th>Inicio</th><th>Fin</th><th>Notebook</th><th>Estado</th><th>Compensación</th><th>Acción</th></tr>
+                    <tr><th>Inicio</th><th>Fin</th><th>Notebook</th><th>Estado</th><th>Plus pendiente</th><th>Acción</th></tr>
                   </thead>
                   <tbody>
                     {reservations.map((reservation) => (
@@ -288,14 +347,18 @@ export default function StudentDashboard({
                         <td className="tabular-data">{formatDateTime(reservation.endAt)}</td>
                         <td className="tabular-data">{reservation.notebookNumber}</td>
                         <td>
-                          <StatusBadge tone={statusTone(reservation.status)}>
-                            {statusLabel(reservation.status)}
+                          <StatusBadge tone={reservationStatusTone(reservation.status)}>
+                            {reservationStatusLabel(reservation.status)}
                           </StatusBadge>
-                          {reservation.reason && <small className="table-note">{reservation.reason}</small>}
+                          {reservation.reason && (
+                            <small className="table-note">
+                              {reservationReasonLabel(reservation.reason)}
+                            </small>
+                          )}
                         </td>
                         <td>
                           <StatusBadge tone={reservation.plusAvailable ? "success" : "neutral"}>
-                            {reservation.plusAvailable ? "10 min extra" : "Sin compensación"}
+                            {plusStatusLabel(reservation.plusAvailable)}
                           </StatusBadge>
                         </td>
                         <td>
@@ -335,10 +398,15 @@ export default function StudentDashboard({
                     )}
                   </div>
                   <div className="discipline-metric">
-                    <span className="discipline-metric-label">Compensación</span>
+                    <span className="discipline-metric-label">Plus de 10 minutos</span>
                     <StatusBadge tone={discipline.plusPending ? "success" : "neutral"}>
-                      {discipline.plusPending ? "10 min disponibles" : "Sin compensación"}
+                      {plusStatusLabel(discipline.plusPending)}
                     </StatusBadge>
+                    {hasPendingPlus && (
+                      <small className="discipline-metric-detail">
+                        El encargado debe activarlo al entregar la notebook; no se aplica automáticamente.
+                      </small>
+                    )}
                   </div>
                   <div className="discipline-metric">
                     <span className="discipline-metric-label">Faltas activas</span>
@@ -353,7 +421,7 @@ export default function StudentDashboard({
                   <ul className="fault-list">
                     {discipline.faults.map((fault) => (
                       <li key={fault.id}>
-                        <span>{fault.type === "NO_SHOW" ? "No retiró" : fault.type === "LATE_CANCELLATION" ? "Cancelación tardía" : "Devolución tardía"}</span>
+                        <span>{faultTypeLabel(fault.type)}</span>
                         <span className="tabular-data">{formatDateTime(fault.occurredAt)}</span>
                         <StatusBadge tone={fault.active ? "danger" : "neutral"}>
                           {fault.active ? "Activa" : "Retirada"}
@@ -364,14 +432,16 @@ export default function StudentDashboard({
                 )}
               </>
             ) : (
-              <p>No pudimos cargar tu estado disciplinario. Actualizá para intentarlo de nuevo.</p>
+              <p>No pudimos cargar tus faltas y suspensiones. Actualizá para intentarlo de nuevo.</p>
             )}
           </section>
         </>
       )}
       <Modal open={Boolean(cancelTarget)} title="Cancelar reserva" onClose={() => setCancelTarget(null)}>
         <p className="modal-copy">
-          Si faltan menos de 10 minutos para el inicio, esta cancelación puede registrar una falta.
+          Cancelar exactamente 10 minutos antes del inicio o con más anticipación no suma una falta.
+          Si cancelás con menos de 10 minutos de anticipación, o después del inicio y antes de recibir
+          la notebook, sí se registra una falta.
         </p>
         <div className="button-row">
           <button type="button" className="button-secondary" onClick={() => setCancelTarget(null)}>Volver</button>
