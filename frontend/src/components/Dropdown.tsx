@@ -44,6 +44,10 @@ export default function Dropdown({
   }, []);
 
   useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  useEffect(() => {
     if (!open || activeIndex < 0) return;
     document.getElementById(`${id}-option-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, id, open]);

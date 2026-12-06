@@ -11,6 +11,20 @@ const shifts = [
   { start: 18 * 60, end: 23 * 60 }
 ];
 
+function isWeekendDateKey(dateKey: string): boolean {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day, 12));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  const weekday = date.getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
 export interface ReservationTimeOption {
   value: string;
   label: string;
@@ -87,7 +101,8 @@ export function getAvailableReservationTimes(
     !Number.isInteger(durationMinutes) ||
     durationMinutes < SLOT_MINUTES ||
     durationMinutes > MAX_DURATION_MINUTES ||
-    durationMinutes % SLOT_MINUTES !== 0
+    durationMinutes % SLOT_MINUTES !== 0 ||
+    isWeekendDateKey(dateKey)
   ) {
     return [];
   }
@@ -147,7 +162,8 @@ export function isReservationDateSelectable(
   maxDate: string,
   now: Date
 ): boolean {
-  return dateKey >= minDate &&
+  return !isWeekendDateKey(dateKey) &&
+    dateKey >= minDate &&
     dateKey <= maxDate &&
     getAvailableReservationTimes(dateKey, SLOT_MINUTES, now).length > 0;
 }

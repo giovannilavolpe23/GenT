@@ -1171,4 +1171,68 @@ describe("integración PostgreSQL aislada para recursos y locks", { skip: !isLoc
     assert.equal((await repository.getOwnDiscipline(overdueStudentId)).plusPending, false);
     assert.equal((await repository.getOwnDiscipline(nextStudentId)).plusPending, true);
   });
+
+  it("levanta una suspensión vigente de inmediato, la audita y rehabilita las reservas", async () => {
+    const studentId = randomUUID();
+    await testPool.query(
+      "INSERT INTO users (id, email, password_hash, role) VALUES ($1, $2, 'test', 'STUDENT')",
+      [studentId, `${studentId}@example.edu`]
+    );
+    await testPool.query(
+      "INSERT INTO student_profiles (user_id, first_name, last_name, course) VALUES ($1, 'Test', 'Lift', '1°1')",
+      [studentId]
+    );
+    await testPool.query(
+      `INSERT INTO suspension_adjustments (student_id, suspended_until, source, updated_by_user_id)
+       VALUES ($1, clock_timestamp() + interval '7 days', 'ADMIN', $2)`,
+      [studentId, adminUserId]
+    );
+
+    const startAt = new Date(Date.now() + 60 * 60 * 1000);
+    await assert.rejects(
+      repository.createReservation({
+        id: randomUUID(),
+        studentId,
+        startAt,
+        endAt: new Date(startAt.getTime() + 15 * 60 * 1000)
+      }),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "STUDENT_SUSPENDED"
+    );
+
+    await repository.adjustSuspension(
+      studentId,
+      null,
+      adminUserId,
+      "Suspensión aplicada por error"
+    );
+    const discipline = await repository.getAdminDiscipline(studentId);
+    assert.ok(discipline);
+    assert.equal(discipline.suspendedUntil, null);
+    const adjustment = discipline.audit.find(
+      (entry) => entry.operation === "SUSPENSION_ADJUSTED"
+    );
+    assert.ok(adjustment);
+    assert.equal(adjustment.actorId, adminUserId);
+    assert.equal(adjustment.reason, "Suspensión aplicada por error");
+    assert.equal(adjustment.afterValue?.suspendedUntil, null);
+
+    const stored = await testPool.query<{ suspended_until: Date | null; source: string }>(
+      "SELECT suspended_until, source FROM suspension_adjustments WHERE student_id = $1",
+      [studentId]
+    );
+    assert.equal(stored.rows[0].suspended_until, null);
+    assert.equal(stored.rows[0].source, "ADMIN");
+
+    const reservation = await repository.createReservation({
+      id: randomUUID(),
+      studentId,
+      startAt,
+      endAt: new Date(startAt.getTime() + 15 * 60 * 1000)
+    });
+    assert.equal(reservation.status, "CONFIRMED");
+  });
 });

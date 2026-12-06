@@ -1,0 +1,197 @@
+======================================================================
+ LEER.txt — Mapa de lectura del repositorio
+======================================================================
+
+Repositorio: plataforma web de gestion de reserva y prestamo de
+notebooks del colegio ET28 (CABA, Argentina). Reemplaza la planilla
+Excel del encargado: los estudiantes reservan horarios, el sistema
+asigna automaticamente una notebook libre del inventario 1-50, y el
+encargado (rol Administrador) registra entregas, devoluciones,
+averias y sanciones.
+
+Este archivo dice EN QUE ORDEN abrir los documentos y QUE contiene
+cada uno, para que cualquiera (estudiante, evaluador o developer)
+pueda orientarse rapido.
+
+
+----------------------------------------------------------------------
+ PASO A PASO: ORDEN DE LECTURA RECOMENDADO
+----------------------------------------------------------------------
+
+  1. GUIA_DE_USO.md      -> Para entender el PRODUCTO sin tecnicismos.
+                             Como reserva un estudiante, como opera el
+                             encargado y cuales son las reglas (turnos,
+                             cancelaciones, vencimientos, faltas).
+
+  2. README.md (raiz)    -> Vision general del proyecto: problema,
+                             usuarios/roles, tecnologias y enlaces.
+
+  3. idea.md             -> Alcance funcional completo y definitivo:
+                             reglas de negocio, turnos, asignacion,
+                             prestamos, sanciones y compensaciones.
+
+  4. DOCUMENTACION_PROCESO.md
+                           -> Como se construyo el proyecto: etapas,
+                             decisiones tecnicas, agentes usados y
+                             estado actual.
+
+  5. plan.md             -> Secuencia de trabajo ejecutada etapa por
+                             etapa con su estado de verificacion.
+
+  6. PRODUCT.md          -> Ficha de producto: usuarios, proposito,
+                             posicionamiento y principios.
+
+  7. DESIGN.md           -> Direccion visual aprobada ("Horario de
+                             turnos"): paleta, tipografia, layout y
+                             estados de la interfaz.
+
+  8. AGENTS.md           -> Reglas de trabajo del proyecto: stack
+                             aprobado, limites de cada agente y forma
+                             de colaborar.
+
+  9. frontend/README.md y backend/README.md
+                           -> Comandos tecnicos para instalar, correr,
+                             migrar y probar cada aplicacion.
+
+ 10. frontend/src/ y backend/src/
+                           -> El codigo. Backend: controllers, services,
+                             repositories, domain, jobs y migraciones
+                             SQL. Frontend: features por rol, componentes
+                             y servicios de API.
+
+
+----------------------------------------------------------------------
+ INVENTARIO DE ARCHIVOS CLAVE
+----------------------------------------------------------------------
+
+ARCHIVOS DE LA RAIZ (documentacion)
+-----------------------------------
+
+ GUIA_DE_USO.md
+   Guia funcional para usuarios finales, en lenguaje simple. Explica
+   el problema que resuelve la app, las reglas clave (turnos manana/
+   tarde/noche, cuadrícula de 15 minutos, maximo 4 h, anticipacion de
+   168 h, regla de los 10 minutos para cancelar, vencimiento
+   automatico, faltas y suspensiones) y una guia paso a paso separada
+   para estudiante y administrador.
+
+ README.md
+   Portada tecnica del repo. Describe el problema (reemplazo de la
+   planilla Excel), los dos roles (estudiante y administrador) y las
+   tecnologias del stack. Apunta a los README de cada app.
+
+ idea.md
+   Documento fuente del alcance funcional. Define actores, reglas
+   detalladas de reservas, continuidad de prestamos entre turnos
+   consecutivos, catalogo de cursos, reglas de faltas en ciclos de
+   tres, suspensiones y pluses de compensacion. Es la especificacion
+   de negocio autoritativa.
+
+ DOCUMENTACION_PROCESO.md
+   Narrativa de como se construyo el proyecto: etapas segun los
+   agentes (analista, arquitecto, backend, frontend, tester,
+   revisor), decisiones tecnicas (sin ORM, pg + node-pg-migrate,
+   SELECT FOR UPDATE, reloj de PostgreSQL, JWT en sessionStorage)
+   y estado actual funcional de ambos extremos.
+
+ plan.md
+   Plan de trabajo con las 11 etapas ejecutadas (reglas, esqueleto,
+   diseno tecnico, backend base, auth, reservas, continuidad,
+   sanciones, frontend, pruebas E2E, rediseno visual), cada una con
+   su estado de verificacion y observaciones.
+
+ PRODUCT.md
+   Ficha de producto del rediseño: plataforma web, usuarios, proposito,
+   posicionamiento, contexto operativo (ET28, CABA), capacidades,
+   restricciones y principios de producto.
+
+ DESIGN.md
+   Direccion visual "Horario de turnos": paleta (bone #FAF9F6, deep
+   slate #0F172A, verde #176B5B), fuentes autoalojadas (DM Sans,
+   JetBrains Mono), composicion de login/header/operacion, reglas de
+   interaccion (dropdowns accesibles, controles de 44 px, toasts) y
+   responsividad.
+
+ AGENTS.md
+   Reglas obligatorias de trabajo: stack aprobado (TypeScript, React/
+   Vite, Express, PostgreSQL con pg y node-pg-migrate, JWT con jose,
+   Argon2id), criterios de implementacion, documentacion requerida y
+   tabla de responsabilidades/límites de los agentes.
+
+ OTROS ARCHIVOS DE RAIZ
+   .gitignore         -> Exclusiones de Git.
+   skills-lock.json   -> Versiones fijadas de skills de agentes.
+   assets/fonts/      -> Fuentes autoalojadas del frontend.
+   images/            -> Escudo institucional del ET28.
+   backend/.env       -> Variables de entorno locales (no versionar
+                         secretos reales; ver backend/.gitignore).
+
+
+CARPETAS PRINCIPALES
+--------------------
+
+ backend/
+   API REST en Node.js + Express + TypeScript. Organizado en capas:
+   - src/controllers/    -> Endpoints HTTP.
+   - src/services/       -> Logica de aplicacion (auth, reservas,
+                            inventario, sanciones).
+   - src/repositories/   -> Acceso a datos (interfaces + implementacion
+                            PostgreSQL).
+   - src/domain/         -> Entidades, errores y reglas/politicas.
+   - src/persistence/migrations/
+                         -> Migraciones SQL versionadas.
+   - src/jobs/           -> Job de vencimientos automaticos.
+   - src/cli/            -> Comando interno de un solo uso para
+                            provisionar el primer administrador.
+   - src/auth/           -> JWT (jose), middleware y hash Argon2id.
+   - test/               -> Pruebas unitarias, HTTP e integracion
+                            contra PostgreSQL.
+   - package.json        -> Scripts npm (dev, build, test, migrate).
+   - .env                -> Config local (DATABASE_URL, JWT_SECRET...).
+   Detalle operativo completo en backend/README.md.
+
+ frontend/
+   SPA en React + Vite + TypeScript.
+   - src/app/            -> Punto de entrada y enrutado (App.tsx).
+   - src/features/       -> Pantallas por rol y dominio:
+                            auth, student, admin, administration,
+                            reservations, notebooks, penalties,
+                            profile.
+   - src/components/     -> Componentes reutilizables (Dropdown,
+                            Modal, Toast, StatusBadge, Calendar).
+   - src/services/       -> Cliente HTTP hacia la API REST.
+   - src/hooks, src/utils, src/types, src/styles.css.
+   - src/assets/fonts/   -> DM Sans y JetBrains Mono + licencia OFL.
+   Detalle operativo completo en frontend/README.md.
+
+ .agents/
+   Configuracion de agentes del proyecto. Contiene skills/ con el
+   skill "impeccable" (SKILL.md, referencias, agentes y scripts)
+   usado para el diseno y la revision visual de la interfaz.
+
+ .github/
+   - agents/             -> Definiciones de los agentes de trabajo:
+                            analista.md, arquitecto.md, backend.md,
+                            frontend.md, tester.md, revisor.md.
+                            Es donde se detalla que hace y que NO
+                            hace cada rol.
+   - .goose/skills/      -> Skills adicionales de automatizacion.
+
+ .devin/ y .impeccable/
+   Configuracion local de la herramienta Devin y artefactos internos
+   del proceso de diseno (mockups, capturas de revision, preguntas).
+   No son codigo del producto.
+
+
+----------------------------------------------------------------------
+ NOTA RAPIDA DE ARRANQUE
+----------------------------------------------------------------------
+
+ Los comandos para levantar el proyecto en local (instalar
+ dependencias, migraciones, variables de entorno, dev servers de
+ frontend y backend, pruebas) estan en README.md (raiz) y,
+ detallados por aplicacion, en frontend/README.md y backend/README.md.
+
+ Resumen: frontend con Vite (http://localhost:5173) y backend Express
+ consumiendo PostgreSQL; el primer administrador se crea con el CLI
+ interno del backend (ver backend/README.md).

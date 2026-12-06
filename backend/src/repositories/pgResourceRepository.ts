@@ -771,10 +771,6 @@ export class PgResourceRepository implements ResourceRepository {
       }
 
       const now = await databaseNow(client);
-      const profile = await client.query<{ plus_pending: boolean }>(
-        "SELECT plus_pending FROM student_profiles WHERE user_id = $1",
-        [studentId]
-      );
       if (this.isDue(row, now)) {
         const activeLoan = row.loan_id
           ? await client.query(

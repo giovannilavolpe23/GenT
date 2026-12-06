@@ -33,6 +33,10 @@ El producto se utiliza en ET28, CABA. Los estudiantes consultan sus reservas y e
 
 Para este rediseño, el usuario pidió una identidad institucional moderna, sobria y funcional; un fondo neutro claro, texto y acciones principales en pizarra profundo, un acento técnico discreto sin azul genérico por defecto, tipografía de interfaz con carácter y números de notebook monoespaciados. La interfaz debe evitar clichés visuales de productos generados por IA y usar microinteracciones sutiles.
 
+## Refinamiento detectado en aceptación
+
+En las pruebas finales de aceptación se detectó que, si bien el backend ya permitía levantar una suspensión enviando `suspendedUntil: null`, la interfaz no ofrecía una acción explícita para quitar una suspensión vigente. Se agregó el botón **"Quitar suspensión"** en la gestión disciplinaria del administrador, con confirmación y motivo opcional, que usa el mismo endpoint de ajuste (`PUT /api/admin/students/:studentId/suspension` con `null`), limpia `suspended_until` en `suspension_adjustments` y deja constancia en la auditoría append-only con actor y fecha.
+
 ## Product Principles
 
 - Mostrar con claridad qué notebook corresponde y cuándo se usa.

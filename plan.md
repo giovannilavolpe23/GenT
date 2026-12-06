@@ -34,6 +34,10 @@ Este plan se basa en `AGENTS.md`, `idea.md` y las instrucciones de `.github/agen
 
 Las etapas de implementación no comienzan hasta aprobar sus requisitos y contratos dependientes.
 
+## Refinamiento posterior a la etapa 11
+
+Detectado en las pruebas finales de aceptación: el administrador podía ajustar la fecha de suspensión pero no tenía una acción explícita para levantar una suspensión vigente. El backend ya admitía `suspendedUntil: null` en `PUT /api/admin/students/:studentId/suspension`; se completó la funcionalidad agregando el botón "Quitar suspensión" en el editor disciplinario del frontend (con confirmación y motivo opcional), un test de integración que verifica el levantamiento inmediato, la rehabilitación de reservas y la auditoría, y la actualización de `GUIA_DE_USO.md`, `backend/README.md`, `PRODUCT.md` y `DOCUMENTACION_PROCESO.md`.
+
 ## Plan detallado: backend de inventario y reservas
 
 1. **Perfil y catálogo:** persistir nombre, apellido y curso del estudiante; validar curso contra la lista aprobada. El perfil completo es requisito para reservar. No agregar restricciones de formato o longitud para nombres/apellidos sin aprobación.

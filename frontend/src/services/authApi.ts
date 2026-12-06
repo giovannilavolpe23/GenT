@@ -51,6 +51,7 @@ const userErrorMessages: Record<string, string> = {
   INVALID_SLOT: "Elegí un horario válido dentro de los turnos disponibles.",
   INVALID_START_TIME: "Elegí una hora de inicio válida para la reserva.",
   OUTSIDE_ALLOWED_HOURS: "Elegí un horario dentro de los turnos disponibles.",
+  WEEKEND_NOT_ALLOWED: "No se pueden reservar notebooks los sábados ni los domingos. Elegí un día de semana.",
   INVALID_ID: "No pudimos identificar el elemento seleccionado. Actualizá la pantalla e intentá de nuevo.",
   STUDENT_SUSPENDED: "No podés hacer nuevas reservas mientras siga vigente la suspensión. Revisá su fecha de finalización.",
   ACTIVE_RESERVATION_LIMIT: "Ya tenés dos reservas pendientes o en curso. Cancelá una que todavía puedas cancelar antes de pedir otra.",

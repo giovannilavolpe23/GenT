@@ -556,6 +556,9 @@ function DisciplineEditor({
   );
   const [suspensionReason, setSuspensionReason] = useState("");
   const [savingSuspension, setSavingSuspension] = useState(false);
+  const [liftConfirmOpen, setLiftConfirmOpen] = useState(false);
+  const [liftReason, setLiftReason] = useState("");
+  const [liftingSuspension, setLiftingSuspension] = useState(false);
   const suspensionActive = Boolean(
     discipline.suspendedUntil && new Date(discipline.suspendedUntil) > new Date()
   );
@@ -585,6 +588,23 @@ function DisciplineEditor({
       else onError(userFacingMessage(requestError));
     } finally {
       setSavingSuspension(false);
+    }
+  }
+
+  async function handleLiftSuspension() {
+    setLiftingSuspension(true);
+    onError("");
+    try {
+      const updated = await adjustSuspension(token, discipline.studentId, null, liftReason);
+      onChange(updated);
+      setLiftConfirmOpen(false);
+      setLiftReason("");
+      onSuccess("Suspensión levantada. El estudiante ya puede reservar.");
+    } catch (requestError) {
+      if (requestError instanceof HttpError && requestError.status === 401) onUnauthorized();
+      else onError(userFacingMessage(requestError));
+    } finally {
+      setLiftingSuspension(false);
     }
   }
 
@@ -628,6 +648,52 @@ function DisciplineEditor({
           {savingSuspension ? "Guardando…" : "Guardar suspensión"}
         </button>
       </form>
+      {suspensionActive && (
+        <div className="lift-suspension">
+          {!liftConfirmOpen ? (
+            <button
+              type="button"
+              className="danger-button"
+              onClick={() => setLiftConfirmOpen(true)}
+              disabled={savingSuspension || liftingSuspension}
+            >
+              Quitar suspensión
+            </button>
+          ) : (
+            <div className="lift-confirm" role="alertdialog" aria-label="Confirmar levantamiento de suspensión">
+              <p className="modal-copy">
+                ¿Levantás la suspensión vigente? El estudiante va a poder crear reservas de inmediato.
+                La acción queda registrada en el historial.
+              </p>
+              <label>
+                Motivo (opcional)
+                <input value={liftReason} onChange={(event) => setLiftReason(event.target.value)} />
+              </label>
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={() => {
+                    setLiftConfirmOpen(false);
+                    setLiftReason("");
+                  }}
+                  disabled={liftingSuspension}
+                >
+                  Volver
+                </button>
+                <button
+                  type="button"
+                  className="danger-button"
+                  onClick={() => void handleLiftSuspension()}
+                  disabled={liftingSuspension}
+                >
+                  {liftingSuspension ? "Levantando…" : "Confirmar levantamiento"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <h4>Faltas</h4>
       {discipline.faults.length === 0 ? <p className="empty-state">No hay faltas registradas.</p> : (

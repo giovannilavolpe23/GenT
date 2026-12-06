@@ -91,9 +91,9 @@ Errores comunes: `401 AUTHENTICATION_REQUIRED` si falta el token, `401 INVALID_T
 
 - **Permiso:** estudiante autenticado con perfil completo.
 - **Body:** `{ "startAt": string, "durationMinutes": integer }`.
-- **Validación:** cuadrícula local de 15 minutos; duración múltiplo de 15 entre 15 y 240 minutos; inicio inmediato desde ahora hasta cinco minutos inclusive, o una fecha posterior dentro de las 168 horas desde la solicitud; intervalo dentro de uno de los turnos y en el mismo día. Intervalos semiabiertos; contiguos permitidos. Máximo dos reservas `CONFIRMED`/`IN_USE` y sin solapamiento propio.
+- **Validación:** cuadrícula local de 15 minutos; duración múltiplo de 15 entre 15 y 240 minutos; inicio inmediato desde ahora hasta cinco minutos inclusive, o una fecha posterior dentro de las 168 horas desde la solicitud; no se permiten sábados ni domingos en `America/Argentina/Buenos_Aires`; intervalo dentro de uno de los turnos y en el mismo día. Intervalos semiabiertos; contiguos permitidos. Máximo dos reservas `CONFIRMED`/`IN_USE` y sin solapamiento propio.
 - **201:** `{ "reservation": { "id", "studentId", "notebookNumber", "startAt", "endAt", "status", "reason", "loanId", "createdAt", "plusAvailable" } }`. `plusAvailable` solo es `true` para la próxima reserva activa del estudiante cuando mantiene un plus pendiente.
-- **400:** `INVALID_REQUEST`, `INVALID_RESERVATION`, `INVALID_DURATION`, `INVALID_SLOT`, `INVALID_START_TIME`, `OUTSIDE_ALLOWED_HOURS`.
+- **400:** `INVALID_REQUEST`, `INVALID_RESERVATION`, `INVALID_DURATION`, `INVALID_SLOT`, `INVALID_START_TIME`, `OUTSIDE_ALLOWED_HOURS`, `WEEKEND_NOT_ALLOWED`.
 - **409:** `PROFILE_REQUIRED`, `STUDENT_SUSPENDED`, `ACTIVE_RESERVATION_LIMIT`, `STUDENT_RESERVATION_OVERLAP`, `NO_NOTEBOOK_AVAILABLE`.
 
 ### `GET /api/reservations/me`
@@ -156,11 +156,11 @@ Errores comunes: `401 AUTHENTICATION_REQUIRED` si falta el token, `401 INVALID_T
 ### `PUT /api/admin/students/:studentId/suspension`
 
 - **Permiso:** administrador.
-- **Body:** `{ "suspendedUntil": ISO 8601 con zona horaria | null, "reason"?: string }`. `null` retira la suspensión vigente.
+- **Body:** `{ "suspendedUntil": ISO 8601 con zona horaria | null, "reason"?: string }`. `null` levanta (quita) la suspensión vigente y rehabilita de inmediato las nuevas reservas del estudiante; es la acción explícita de levantamiento, no solo una fecha pasada.
 - **200:** `{ "discipline": ... }` actualizado.
 - **400:** `INVALID_ID`, `INVALID_REQUEST`.
 - **404:** `STUDENT_NOT_FOUND`.
-- **Comportamiento:** el ajuste no elimina faltas; el próximo alta, corrección o retiro de una falta recalcula la suspensión y reemplaza el ajuste.
+- **Comportamiento:** el ajuste no elimina faltas; el próximo alta, corrección o retiro de una falta recalcula la suspensión y reemplaza el ajuste. Todo levantamiento queda en `administrative_audit` con actor, fecha y motivo opcional.
 
 ### `GET /api/admin/notebooks`
 
@@ -203,7 +203,7 @@ Errores comunes: `401 AUTHENTICATION_REQUIRED` si falta el token, `401 INVALID_T
 
 ## Continuidad operativa entre tickets
 
-`POST /api/reservations` mantiene continuidad cuando dos reservas pertenecen al mismo estudiante, al mismo día y a turnos consecutivos con límites exactos: mañana→mediodía o mediodía→tarde. No existe continuidad entre el turno noche y el turno mañana del día siguiente. El orden de creación no cambia el resultado: si el préstamo anterior está activo y conserva la misma notebook, el ticket nuevo recibe el mismo `loanId` y la misma notebook; no crea ni entrega otro préstamo. Si se entrega primero el ticket creado en segundo lugar, la entrega enlaza también el ticket adyacente activo pendiente.
+`POST /api/reservations` mantiene continuidad cuando dos reservas pertenecen al mismo estudiante, al mismo día y a turnos consecutivos con límites exactos: mañana→tarde o tarde→noche. No existe continuidad entre el turno noche y el turno mañana del día siguiente. El orden de creación no cambia el resultado: si el préstamo anterior está activo y conserva la misma notebook, el ticket nuevo recibe el mismo `loanId` y la misma notebook; no crea ni entrega otro préstamo. Si se entrega primero el ticket creado en segundo lugar, la entrega enlaza también el ticket adyacente activo pendiente.
 
 - Una reserva continua futura queda `CONFIRMED` con `loanId` hasta comenzar; el job la pasa a `IN_USE` al inicio sin crear entrega ni `Loan`.
 - Al finalizar exactamente su intervalo, el job pasa un ticket continuo `IN_USE` a `COMPLETED` sin cerrar el `Loan` físico; el préstamo permanece `ACTIVE` hasta su devolución administrativa.

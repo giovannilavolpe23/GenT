@@ -76,6 +76,9 @@ export default function StudentDashboard({
   const startMinute = startTime
     ? Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3, 5))
     : null;
+  const cancelWillBeFault = Boolean(
+    cancelTarget && currentTime.getTime() > new Date(cancelTarget.startAt).getTime() - 10 * 60 * 1000
+  );
 
   function showToast(kind: ToastMessage["kind"], message: string) {
     setToast({ id: Date.now(), kind, message });
@@ -311,8 +314,13 @@ export default function StudentDashboard({
                   ? `Vas a reservar el ${formatReservationDate(startDate)}, de ${startTime} a ${formatReservationTime(startMinute + durationMinutes)} (${formatReservationDuration(durationMinutes)}).`
                   : "No hay horarios para esta fecha y duración. Probá con otra fecha o duración."}
               </p>
-              <button type="submit" disabled={!profile || busy || !startTime}>
-                {busy ? "Procesando…" : "Solicitar reserva"}
+              {suspensionActive && discipline?.suspendedUntil && (
+                <p className="message message-error" role="alert">
+                  No podés generar nuevas reservas hasta que venza tu suspensión ({formatDateTime(discipline.suspendedUntil)}).
+                </p>
+              )}
+              <button type="submit" disabled={!profile || busy || !startTime || suspensionActive}>
+                {busy ? "Procesando…" : suspensionActive ? "Suspensión vigente" : "Solicitar reserva"}
               </button>
             </form>
           </section>
@@ -443,6 +451,13 @@ export default function StudentDashboard({
           Si cancelás con menos de 10 minutos de anticipación, o después del inicio y antes de recibir
           la notebook, sí se registra una falta.
         </p>
+        {cancelTarget && (
+          <p className={cancelWillBeFault ? "message message-error" : "message message-info"} role="alert">
+            {cancelWillBeFault
+              ? "Esta reserva ya está dentro de los 10 minutos previos al inicio o ya comenzó: cancelarla ahora registra una falta."
+              : "Cancelás con más de 10 minutos de anticipación: esta cancelación no registra una falta."}
+          </p>
+        )}
         <div className="button-row">
           <button type="button" className="button-secondary" onClick={() => setCancelTarget(null)}>Volver</button>
           <button type="button" className="danger-button" onClick={() => cancelTarget && void handleCancel(cancelTarget)} disabled={busy}>

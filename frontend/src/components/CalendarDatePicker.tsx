@@ -53,6 +53,10 @@ export default function CalendarDatePicker({
     return () => document.removeEventListener("pointerdown", handlePointer);
   }, [open]);
 
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Escape" || !open) return;
     event.preventDefault();

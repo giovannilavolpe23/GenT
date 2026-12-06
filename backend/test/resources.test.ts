@@ -277,6 +277,29 @@ describe("catálogo, perfil y políticas temporales", () => {
     );
   });
 
+  it("rechaza reservas que caen en sábado o domingo según la fecha local", () => {
+    const now = new Date("2026-11-30T10:00:00-03:00");
+    for (const startAt of [
+      "2026-12-05T10:00:00-03:00",
+      "2026-12-06T10:00:00-03:00"
+    ]) {
+      assert.throws(
+        () => validateReservationInput({ startAt, durationMinutes: 15 }, now),
+        (error: unknown) =>
+          error instanceof AppError &&
+          error.statusCode === 400 &&
+          error.code === "WEEKEND_NOT_ALLOWED"
+      );
+    }
+
+    assert.doesNotThrow(() =>
+      validateReservationInput(
+        { startAt: "2026-12-04T22:45:00-03:00", durationMinutes: 15 },
+        now
+      )
+    );
+  });
+
   it("aplica los límites exactos de no-show, cancelación y devolución", () => {
     const start = new Date("2026-11-30T10:00:00Z");
     const end15 = new Date(start.getTime() + 15 * 60_000);
@@ -437,6 +460,40 @@ describe("contrato HTTP de perfil y acceso a recursos", () => {
       firstName: "Ana / B.",
       lastName: "Del Río",
       course: "4°7"
+    });
+  });
+
+  it("rechaza por HTTP una reserva que cae en fin de semana", async () => {
+    const formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    });
+    const parts = Object.fromEntries(
+      formatter.formatToParts(new Date())
+        .filter((part) => part.type !== "literal")
+        .map((part) => [part.type, part.value])
+    );
+    const today = new Date(
+      Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), 12)
+    );
+    const weekday = today.getUTCDay();
+    const daysUntilWeekend = weekday === 0 ? 6 : weekday === 6 ? 1 : 6 - weekday;
+    const weekend = new Date(today.getTime() + daysUntilWeekend * 24 * 60 * 60 * 1000);
+    const startAt = `${weekend.toISOString().slice(0, 10)}T10:00:00-03:00`;
+
+    const response = await send("/api/reservations", studentToken, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ startAt, durationMinutes: 15 })
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      error: {
+        code: "WEEKEND_NOT_ALLOWED",
+        message: "No se pueden reservar notebooks los sábados ni los domingos."
+      }
     });
   });
 

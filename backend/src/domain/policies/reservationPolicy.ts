@@ -29,6 +29,12 @@ function localParts(value: Date): LocalParts {
   };
 }
 
+function isWeekendDateKey(dateKey: string): boolean {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
 function invalid(code: string, message: string): never {
   throw new AppError(400, code, message);
 }
@@ -169,6 +175,9 @@ export function validateReservationInput(input: ReservationInput, now: Date): {
   }
 
   const localStart = localParts(startAt);
+  if (isWeekendDateKey(localStart.date)) {
+    invalid("WEEKEND_NOT_ALLOWED", "No se pueden reservar notebooks los sábados ni los domingos.");
+  }
   if (localStart.minuteOfDay % 15 !== 0) {
     invalid("INVALID_SLOT", "El inicio debe respetar intervalos de 15 minutos en hora local.");
   }
