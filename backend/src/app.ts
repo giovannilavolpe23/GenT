@@ -8,9 +8,18 @@ import type { ResourceService } from "./services/resourceService.js";
 import { createResourceController } from "./controllers/resourceController.js";
 import { COURSES } from "./domain/entities/resources.js";
 
-const FRONTEND_ORIGIN = "http://localhost:5173";
+const DEFAULT_FRONTEND_ORIGINS = ["http://localhost:5173"];
 const CORS_ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "OPTIONS"];
 const CORS_ALLOWED_HEADERS = ["content-type", "authorization"];
+
+function allowedFrontendOrigins(): string[] {
+  const configured = process.env.FRONTEND_ORIGIN;
+  if (!configured) return DEFAULT_FRONTEND_ORIGINS;
+  return configured
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
 
 export function createApp(
   auth: AuthService,
@@ -18,18 +27,19 @@ export function createApp(
   resources?: ResourceService
 ): express.Express {
   const app = express();
+  const allowedOrigins = allowedFrontendOrigins();
   const controller = createAuthController(auth);
   const resourceController = resources ? createResourceController(resources) : null;
 
   app.disable("x-powered-by");
   app.use((request, response, next) => {
     const origin = request.get("Origin");
-    const isAllowedOrigin = origin === FRONTEND_ORIGIN;
+    const isAllowedOrigin = origin !== undefined && allowedOrigins.includes(origin);
 
     if (isAllowedOrigin) {
       response.vary("Origin");
       if (request.method === "OPTIONS" || CORS_ALLOWED_METHODS.includes(request.method)) {
-        response.setHeader("Access-Control-Allow-Origin", FRONTEND_ORIGIN);
+        response.setHeader("Access-Control-Allow-Origin", origin);
       }
     }
 
