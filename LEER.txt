@@ -15,6 +15,47 @@ pueda orientarse rapido.
 
 
 ----------------------------------------------------------------------
+ DEMO DESPLEGADA (IMPORTANTE PARA EL EVALUADOR)
+----------------------------------------------------------------------
+
+ El proyecto esta desplegado y funcionando en produccion:
+
+   FRONTEND (Vercel):  https://gen-t.vercel.app/
+                       ^^^^^^^^^^^^^^^^^^^^^^^
+                       ESTA ES LA URL PARA PROBAR LA APLICACION.
+                       Abrir esta direccion en el navegador.
+
+   BACKEND (Render):   https://gent-kguq.onrender.com/
+                       API REST que consume el frontend.
+
+   BASE DE DATOS:      Supabase (PostgreSQL)
+                       Esquema migrado, inventario de 50 notebooks
+                       y datos iniciales ya cargados.
+
+ PARA PROBAR LA APP:
+   1. Abrir https://gent-kguq.onrender.com/api/courses para verificar
+      que el backend responde (devuelve un JSON con los cursos).
+   2. Abrir https://gen-t.vercel.app/ para usar la aplicacion.
+   3. La PRIMERA carga puede tardar ~50 segundos: el backend en
+      Render (plan gratuito) "duerme" sin trafico y necesita
+      despertar. Reintentar si la primera vez falla.
+
+ CUENTAS DE PRUEBA:
+
+   Administrador del sistema (rol ADMIN):
+     Email:      admin@example.com
+     Contrasena: 123456789123
+
+   Estudiante / creador del proyecto (rol STUDENT):
+     Nombre:     Giovanni Lavolpe (autor del proyecto)
+     Email:      giovanni.lavolpe.et28@gmail.com
+     Contrasena: 123456789123
+
+ Los estudiantes se registran desde la propia aplicacion (registro
+ publico con rol STUDENT; no existe registro administrativo).
+
+
+----------------------------------------------------------------------
  PASO A PASO: ORDEN DE LECTURA RECOMENDADO
 ----------------------------------------------------------------------
 
